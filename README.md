@@ -60,6 +60,7 @@ npm run test:browser
 
 ## 设计资料
 
+- [下一迭代的本地 AI 分镜与 Draw Things 生图方案](docs/superpowers/specs/2026-12-28-本地AI分镜与生图设计.md)和[架构审核](docs/本地AI架构审核.md)，功能待实施。
 - [本地迭代范围与架构图](docs/本地首版迭代.md)
 - [总体方案](docs/漫画制作与阅读网站开发方案.md)与[架构审核](docs/架构审核.md)
 - [腾讯云部署与管理员登录设计](docs/腾讯云部署与管理员登录.md)

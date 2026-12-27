@@ -1,0 +1,265 @@
+:root {
+  --bg: #faf9f6;
+  --ink: #172536;
+  --muted: #68717c;
+  --line: #e1e1dc;
+  --fire: #d8492c;
+  --paper: #fffcf7;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  margin: 0;
+  font:
+    15px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft Yahei',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #e57555;
+  outline-offset: 3px;
+}
+::selection {
+  background: #ffdacd;
+}
+.logo,
+.brand,
+.privacy,
+.submit,
+.input-shell,
+.input-shell button {
+  display: flex;
+  align-items: center;
+}
+.logo {
+  gap: 10px;
+  font-family: 'Songti SC', 'STSong', serif;
+  font-weight: 900;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: 2px;
+}
+.logo img {
+  display: block;
+}
+.login {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 55% 1fr;
+  background: var(--paper);
+}
+.login-art {
+  background: url('/studio.webp') center center / cover;
+}
+.login-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 11%;
+}
+.login-box {
+  width: min(100%, 382px);
+}
+.brand {
+  gap: 19px;
+  margin-bottom: clamp(54px, 8vh, 90px);
+}
+.brand-sub {
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: #586068;
+  line-height: 19px;
+  padding-left: 18px;
+  border-left: 1px solid #d3cec7;
+}
+.login h1 {
+  margin: 0 0 10px;
+  font-size: 36px;
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.login-sub {
+  margin: 0 0 36px;
+  color: #747771;
+  font-size: 15px;
+}
+.sign-in label {
+  font-size: 14px;
+  display: block;
+  margin: 21px 0 8px;
+  font-weight: 600;
+}
+.input-shell {
+  height: 53px;
+  gap: 11px;
+  background: #fffefa;
+  border: 1px solid #d8d5ce;
+  padding: 0 15px;
+  border-radius: 10px;
+  transition:
+    border 0.16s,
+    box-shadow 0.16s;
+}
+.input-shell:focus-within {
+  border-color: #d65b39;
+  box-shadow: 0 0 0 3px #e2613515;
+}
+.input-shell svg {
+  color: #838984;
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.7;
+  flex-shrink: 0;
+}
+.input-shell input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: none;
+  height: 100%;
+}
+.input-shell input::placeholder {
+  color: #9d9e98;
+}
+.input-shell button {
+  border: 0;
+  background: none;
+  justify-content: center;
+  height: 42px;
+  width: 40px;
+  padding: 0;
+  margin-right: -10px;
+}
+.input-shell button:hover svg {
+  color: var(--ink);
+}
+.form-error {
+  min-height: 32px;
+  font-size: 13px;
+  padding: 5px 0;
+  color: #bd3315;
+}
+.submit {
+  border: 0;
+  background: var(--fire);
+  color: white;
+  height: 54px;
+  border-radius: 10px;
+  width: 100%;
+  gap: 11px;
+  font-size: 16px;
+  font-weight: 600;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.submit:hover {
+  background: #bb381f;
+}
+.submit svg {
+  width: 20px;
+}
+.privacy {
+  color: #7e827d;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  margin-top: 27px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 1000px) {
+  .login {
+    grid-template-columns: 49% 1fr;
+  }
+  .login-side {
+    padding: 46px 8%;
+  }
+}
+@media (max-width: 720px) {
+  .login {
+    display: flex;
+    flex-direction: column;
+  }
+  .login-art {
+    height: clamp(170px, 30svh, 285px);
+    background-position: 50% 42%;
+  }
+  .login-side {
+    padding: 32px 7% 28px;
+    align-items: flex-start;
+    flex: 1;
+  }
+  .brand {
+    margin-bottom: 26px;
+  }
+  .brand .logo {
+    font-size: 25px;
+  }
+  .brand .logo img {
+    width: 34px;
+    height: 34px;
+  }
+  .login h1 {
+    font-size: 29px;
+    margin-bottom: 5px;
+  }
+  .login-sub {
+    margin-bottom: 24px;
+    font-size: 14px;
+  }
+  .sign-in label {
+    margin: 15px 0 6px;
+  }
+  .input-shell {
+    height: 49px;
+  }
+  .input-shell input {
+    font-size: 16px;
+  }
+  .form-error {
+    min-height: 26px;
+    padding: 1px 0;
+  }
+  .submit {
+    height: 49px;
+  }
+  .privacy {
+    margin-top: 18px;
+  }
+}

@@ -89,19 +89,19 @@
     }
   ],
   "channels": [
-    { "id": "web", "name": "公开网站", "phase": 1, "action": "publish_release" },
-    { "id": "wechat_export", "name": "公众号素材包", "phase": 1, "action": "download_zip" },
+    { "id": "web", "name": "私人书架", "phase": 1, "action": "publish_release", "requires": ["管理员已登录"], "visibility": "private" },
+    { "id": "wechat_export", "name": "公众号素材包", "phase": 1, "action": "download_zip", "requires": ["管理员已登录", "当前书架快照"], "includeReadingLink": false },
     { "id": "wechat_draft", "name": "公众号草稿", "phase": 2, "action": "create_draft", "requires": ["素材接口权限", "草稿接口权限", "操作者确认"] },
-    { "id": "wechat_mini", "name": "微信小程序", "phase": 2, "action": "read_release", "requires": ["主体与类目资质核验", "小程序提审上线"] }
+    { "id": "wechat_mini", "name": "微信小程序", "phase": 2, "action": "read_release", "requires": ["主体与类目资质核验", "小程序提审上线", "单独启用公开阅读", "逐章授权公开"] }
   ],
   "exportExample": {
     "exampleOnly": true,
     "episodeId": "ep-01", "releaseId": "sample-r1", "channel": "wechat_export",
     "cover": { "file": "cover.jpg", "sourcePanelId": "p01" },
     "pages": [
-      { "sourcePageId": "page-01", "files": ["001.jpg"] },
-      { "sourcePageId": "page-02", "files": ["002.jpg"] },
-      { "sourcePageId": "page-03", "files": ["003.jpg"] }
+      { "sourcePageId": "page-01", "files": ["001.jpg", "002.jpg"] },
+      { "sourcePageId": "page-02", "files": ["003.jpg", "004.jpg"] },
+      { "sourcePageId": "page-03", "files": ["005.jpg", "006.jpg"] }
     ],
     "textFiles": ["标题与摘要.txt", "正文.txt", "上传说明.txt"],
     "previewFile": "预览.html",

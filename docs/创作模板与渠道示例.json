@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "topics": [
+    {
+      "id": "knowledge", "name": "知识",
+      "checkIds": ["verify_facts", "verify_sources"],
+      "checks": ["逐条核实关键事实与图示", "检查公开参考资料的署名和链接"]
+    },
+    {
+      "id": "life", "name": "生活",
+      "checkIds": ["review_privacy"],
+      "checks": ["确认人物使用授权与隐私"]
+    },
+    { "id": "fiction", "name": "故事" }
+  ],
+  "seriesModes": [
+    { "id": "single", "name": "单篇" },
+    { "id": "serial", "name": "连载" }
+  ],
+  "templates": [
+    {
+      "id": "explain", "version": 1, "name": "知识科普",
+      "defaultTopics": ["knowledge"], "defaultMode": "single",
+      "fields": ["目标读者", "要解答的问题", "关键结论", "资料出处"],
+      "beats": ["提出问题", "生活例子", "解释原因", "总结或练习"],
+      "checkIds": ["verify_facts", "verify_sources"],
+      "checks": ["逐条核实关键事实与图示", "检查公开参考资料的署名和链接"]
+    },
+    {
+      "id": "daily", "version": 1, "name": "生活四格",
+      "defaultTopics": ["life"], "defaultMode": "single",
+      "fields": ["人物", "地点", "趣事"],
+      "beats": ["日常", "意外", "反应", "回味"],
+      "suggestedPanelCount": 4,
+      "checkIds": ["review_privacy", "review_ending"],
+      "checks": ["确认人物使用授权与隐私", "检查最后一格的阅读效果"]
+    },
+    {
+      "id": "drama", "version": 1, "name": "剧情连载",
+      "defaultTopics": ["fiction"], "defaultMode": "serial",
+      "fields": ["本话目标", "主要冲突", "结尾"],
+      "beats": ["开场", "冲突", "选择", "结果"],
+      "checkIds": ["review_motivation"],
+      "checks": ["确认情节因果与人物动机"]
+    },
+    {
+      "id": "free", "version": 1, "name": "自由创作",
+      "defaultTopics": [], "defaultMode": "single",
+      "fields": ["故事或已有分镜"], "beats": [], "checkIds": [], "checks": []
+    }
+  ],
+  "serialOptions": {
+    "fields": ["话序", "前情摘要", "沿用的角色版本", "本话结束时的角色状态"],
+    "checkIds": ["verify_previous", "review_continuity"],
+    "fromEpisode": { "verify_previous": 2 },
+    "checks": ["从第二话起确认前情来源", "检查与前后话的衔接"]
+  },
+  "examples": [
+    {
+      "title": "厨房里的数学", "topics": ["knowledge", "life"], "seriesMode": "serial",
+      "defaultTemplate": { "id": "explain", "version": 1 },
+      "episodes": [
+        {
+          "id": "math-01", "title": "半块饼和两块四分之一", "number": 1,
+          "confirmedRevisionId": "sample-math-01-r1",
+          "characterRefs": [{ "id": "xiaohe", "revision": 1 }]
+        },
+        {
+          "id": "math-02", "title": "把两人份的食谱换成四人份", "number": 2,
+          "previousEpisodeId": "math-01",
+          "continuity": {
+            "sourceRevisionId": "sample-math-01-r1",
+            "summary": "小禾把半块饼分成两份，每份是原来整块饼的四分之一。",
+            "characterRefs": [{ "id": "xiaohe", "revision": 1 }]
+          },
+          "template": { "id": "daily", "version": 1 }
+        }
+      ]
+    },
+    {
+      "title": "楼下的猫又换了坐垫", "topics": ["life"], "seriesMode": "single",
+      "defaultTemplate": { "id": "daily", "version": 1 },
+      "episodes": [{ "id": "daily-01", "title": "楼下的猫又换了坐垫", "number": 1, "panelCount": 6 }]
+    },
+    {
+      "title": "借一颗星", "topics": [], "seriesMode": "single",
+      "defaultTemplate": { "id": "free", "version": 1 },
+      "episodes": [{ "id": "ep-01", "title": "借一颗星", "number": 1, "sourceFile": "借一颗星.分镜.json" }]
+    }
+  ],
+  "channels": [
+    { "id": "web", "name": "公开网站", "phase": 1, "action": "publish_release" },
+    { "id": "wechat_export", "name": "公众号素材包", "phase": 1, "action": "download_zip" },
+    { "id": "wechat_draft", "name": "公众号草稿", "phase": 2, "action": "create_draft", "requires": ["素材接口权限", "草稿接口权限", "操作者确认"] },
+    { "id": "wechat_mini", "name": "微信小程序", "phase": 2, "action": "read_release", "requires": ["主体与类目资质核验", "小程序提审上线"] }
+  ],
+  "exportExample": {
+    "exampleOnly": true,
+    "episodeId": "ep-01", "releaseId": "sample-r1", "channel": "wechat_export",
+    "cover": { "file": "cover.jpg", "sourcePanelId": "p01" },
+    "pages": [
+      { "sourcePageId": "page-01", "files": ["001.jpg"] },
+      { "sourcePageId": "page-02", "files": ["002.jpg"] },
+      { "sourcePageId": "page-03", "files": ["003.jpg"] }
+    ],
+    "textFiles": ["标题与摘要.txt", "正文.txt", "上传说明.txt"],
+    "previewFile": "预览.html",
+    "manifestFile": "manifest.json"
+  }
+}

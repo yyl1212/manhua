@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "title": "借一颗星",
+  "episodeId": "ep-01",
+  "story": "雨夜，送货机器人阿点站在天文馆门口，托着一颗小小的星形玻璃片，一直把手往云里伸。值班员小满问它要送到哪里。阿点说，地址只写了天空。小满看了看那颗星，领它走进漆黑的放映厅。她把玻璃片嵌进投影仪的空槽，穹顶亮起一整片星空。阿点终于放下了手。",
+  "style": {
+    "id": "style-01",
+    "revision": 1,
+    "description": "原创纸本水粉漫画，粗细变化的深蓝线条，靛蓝与暖黄色为主。星形玻璃片是唯一的五角星形道具。每格为无字单幅画面，留出对白空间。"
+  },
+  "characters": [
+    {
+      "id": "xiaoman",
+      "name": "小满",
+      "revision": 1,
+      "appearance": "成年天文馆值班员，齐耳黑短发，圆眼镜，芥末黄连帽雨衣，帽子放下，深蓝长裤。"
+    },
+    {
+      "id": "adian",
+      "name": "阿点",
+      "revision": 1,
+      "appearance": "只到小满膝盖的白色方盒机器人，头顶一根橘色圆头天线，黑色面板中两颗青色圆眼，灰色伸缩机械臂，履带底座。"
+    }
+  ],
+  "scenes": [
+    {"id": "porch", "description": "雨夜的天文馆门廊，左侧暖色门灯，右侧冷蓝雨幕，湿地面倒影。"},
+    {"id": "dome", "description": "天文馆放映厅，深蓝半球穹顶，正中是一台有黄铜镜筒和星形空槽的老投影仪。"}
+  ],
+  "pages": [
+    {"id": "page-01", "panelIds": ["p01", "p02"]},
+    {"id": "page-02", "panelIds": ["p03", "p04"]},
+    {"id": "page-03", "panelIds": ["p05", "p06"]}
+  ],
+  "panels": [
+    {
+      "id": "p01", "sceneId": "porch", "characterIds": ["adian"],
+      "shot": "远景，平视", "aspectRatio": "3:2",
+      "action": "小小的阿点独自在门廊边缘，仰望低垂的乌云，一只手向上托着一枚琥珀色五角星玻璃片。",
+      "dialogue": []
+    },
+    {
+      "id": "p02", "sceneId": "porch", "characterIds": ["xiaoman", "adian"],
+      "shot": "中景，低机位侧面", "aspectRatio": "4:3",
+      "action": "小满从左侧门里探出头，目光朝右下方。阿点仍伸着机械臂，雨水从玻璃星尖滴落。左上方留白。",
+      "dialogue": [{"speakerId": "xiaoman", "text": "你要送到哪儿？"}]
+    },
+    {
+      "id": "p03", "sceneId": "porch", "characterIds": ["xiaoman", "adian"],
+      "shot": "近景，越过小满的肩膀看阿点正脸", "aspectRatio": "4:3",
+      "action": "小满蹲下。阿点用空着的手指向云层，另一只手托着同一枚玻璃星。右上方留白。",
+      "dialogue": [{"speakerId": "adian", "text": "地址只写了……天空。"}]
+    },
+    {
+      "id": "p04", "sceneId": "dome", "characterIds": ["xiaoman", "adian"],
+      "shot": "中远景，背面", "aspectRatio": "3:2",
+      "action": "小满和托着玻璃星的阿点进入黑暗的放映厅，一束门光落在投影仪上。左上方留白。",
+      "dialogue": [{"speakerId": "xiaoman", "text": "我知道有一片。"}]
+    },
+    {
+      "id": "p05", "sceneId": "dome", "characterIds": ["xiaoman"],
+      "shot": "手部特写", "aspectRatio": "2:1",
+      "action": "只见芥末黄袖口和小满的手，把琥珀色玻璃星嵌入投影仪上形状吻合的空槽。镜筒刚亮起。",
+      "dialogue": []
+    },
+    {
+      "id": "p06", "sceneId": "dome", "characterIds": ["xiaoman", "adian"],
+      "shot": "竖幅大远景，仰拍", "aspectRatio": "3:4",
+      "action": "满穹顶的细碎星光。下方小满和阿点并肩仰头，阿点的两只手都已经放下，玻璃星留在投影仪里。",
+      "dialogue": []
+    }
+  ]
+}

@@ -573,3 +573,71 @@
     font-size: 16px;
   }
 }
+.storyActions,
+.aiTools {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.storyActions {
+  margin-top: 12px;
+}
+.storyActions button {
+  flex: 1;
+  margin: 0;
+  padding: 0 8px;
+}
+.aiTools {
+  flex-wrap: wrap;
+  margin: 14px 22px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.aiTools button {
+  padding: 6px;
+  font-size: 13px;
+  color: #536074;
+  border-radius: 8px;
+}
+.aiTools button:hover:enabled {
+  background: #f6f5f1;
+}
+.aiTools b {
+  font-size: 11px;
+  color: #28755b;
+}
+.editor .aiButton {
+  min-height: 39px;
+  padding: 0 12px;
+  color: #963d25;
+  background: #fff2e8;
+  border: 1px solid #f3cdb8;
+  border-radius: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.aiTools .aiButton {
+  margin-left: auto;
+  min-height: 34px;
+}
+.editor .aiButton:hover:enabled {
+  border-color: #db795f;
+  background: #ffe7db;
+}
+@media (max-width: 920px) {
+  .aiTools {
+    gap: 4px;
+    margin-inline: 12px;
+  }
+  .aiTools button {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 480px) {
+  .aiTools button:not(.aiButton) svg,
+  .aiTools b {
+    display: none;
+  }
+}

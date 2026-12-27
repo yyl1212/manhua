@@ -1,0 +1,107 @@
+import type { Chapter } from '../types'
+
+export class AiFailure extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message)
+  }
+}
+
+export const ratios = ['1:1', '4:3', '3:4', '3:2', '2:1'] as const
+export type Ratio = (typeof ratios)[number]
+export type Profile = { id: string; name: string; description: string; image: string | null }
+export type World = { style: string; characters: Profile[]; scenes: Profile[] }
+export type PanelSpec = {
+  panelId: string
+  shot: string
+  continuity: string
+  ratio: Ratio
+  characterRefs: string[]
+  sceneRef: string | null
+  needsReview: boolean
+  speakers?: (string | null)[]
+}
+export type AiSettings = World & {
+  previous: string
+  specs: PanelSpec[]
+  library: (World & { chapterTitle: string; number: number; version: string })[]
+}
+export type AiUpdate = { chapter: Chapter; settings: AiSettings }
+export type StoryInput = {
+  story: string
+  template: Chapter['template']
+  topics: string[]
+  count: number
+  previous: string
+  style: string
+  characters: Omit<Profile, 'image'>[]
+  scenes: Omit<Profile, 'image'>[]
+}
+export type ProposalPanel = Omit<PanelSpec, 'panelId' | 'needsReview' | 'speakers'> & {
+  action: string
+  dialogue: { speakerRef: string | null; text: string }[]
+}
+export type Proposal = { schemaVersion: 1; panels: ProposalPanel[] }
+export type ImageInput = {
+  prompt: string
+  ratio: Ratio
+  seed: number
+  references: string[]
+  fingerprints?: string[]
+}
+export type AiStatus = { enabled: boolean; online: boolean; storyboard: string | null; image: string | null }
+export type JobKind = 'storyboard' | 'character' | 'panel'
+export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled' | 'failed' | 'interrupted'
+export type JobRequest = {
+  key: string
+  chapterId: string
+  revision: number
+  kind: JobKind
+  target?: string
+  count?: number
+  range?: number[]
+  instruction?: string
+  reference?: string | null
+}
+export type AiJob = {
+  id: string
+  chapterId: string
+  kind: JobKind
+  target: string
+  status: JobState
+  createdAt: string
+  error: string | null
+  resultId: string | null
+  proposal: Proposal | null
+  applied: boolean
+  canRestore: boolean
+  seed: number | null
+}
+export type JobSnapshot = {
+  range?: number[]
+  story?: StoryInput
+  image?: ImageInput
+  instance?: string
+  original?: string | null
+  instruction?: string
+  reference?: string | null
+  recipe: string
+  visual: string
+}
+export type PlanRow = {
+  panelId: string | null
+  proposalIndex: number | null
+  description?: string
+  dialogue?: string
+}
+export type ApplyRequest = {
+  key: string
+  revision: number
+  rows?: PlanRow[]
+  remove?: string[]
+  confirmImage?: string | null
+  restore?: boolean
+}

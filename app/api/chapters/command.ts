@@ -1,3 +1,4 @@
+import { AiFailure } from '@/lib/ai/types'
 import { currentAdmin, isSameOrigin } from '@/lib/auth-http'
 import { ComicError } from '@/lib/comics'
 import type { Chapter } from '@/lib/types'
@@ -20,7 +21,7 @@ export async function command(request: Request, run: (data: unknown) => Promise<
     }
     return Response.json(await run(data), { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
-    if (error instanceof ComicError) return fail(error.status, error.message)
+    if (error instanceof ComicError || error instanceof AiFailure) return fail(error.status, error.message)
     console.error('作品操作失败', error instanceof Error ? error.name : '未知错误')
     return fail(500, '本次操作未完成，请稍后重试')
   }

@@ -1,3 +1,8 @@
+import type { PoolClient } from 'pg'
+import { manualSave } from './ai/panels'
+import { transaction } from './ai/db'
+import { AiFailure } from './ai/types'
+import { comicSchema } from './comic-schema'
 import { randomUUID } from 'node:crypto'
 import sample from '../docs/借一颗星.分镜.json'
 import { preparePublication, discardPublication } from './publication'
@@ -74,33 +79,7 @@ export function validatePanels(value: unknown): Panel[] {
 let initialized: Promise<void> | undefined
 async function initialize() {
   initialized ??= pool()
-    .query(
-      `
-    SELECT pg_advisory_xact_lock(63108483);
-    CREATE TABLE IF NOT EXISTS comic_works (
-      id uuid PRIMARY KEY,
-      title text NOT NULL,
-      mode text NOT NULL CHECK (mode IN ('single','serial')),
-      topics text[] NOT NULL,
-      last_number integer NOT NULL DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS comic_chapters (
-      id uuid PRIMARY KEY,
-      work_id uuid NOT NULL REFERENCES comic_works(id),
-      number integer NOT NULL,
-      title text NOT NULL,
-      template text NOT NULL,
-      story text NOT NULL,
-      panels jsonb NOT NULL,
-      revision integer NOT NULL DEFAULT 1,
-      publication jsonb,
-      updated_at timestamptz NOT NULL DEFAULT now(),
-      UNIQUE(work_id, number)
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS comic_publication_id
-      ON comic_chapters ((publication->>'publicationId'));
-  `,
-    )
+    .query('SELECT pg_advisory_xact_lock(63108483);' + comicSchema)
     .then(() => undefined)
     .catch((error) => {
       initialized = undefined
@@ -118,6 +97,12 @@ const drafts = `SELECT ${draftFields} FROM comic_chapters c JOIN comic_works w O
 type DraftRow = Omit<Chapter, 'updatedAt'> & { updatedAt: Date }
 function draft(row: DraftRow): Chapter {
   return { ...row, updatedAt: row.updatedAt.toISOString() }
+}
+
+export async function lockChapter(db: PoolClient, id: string): Promise<Chapter> {
+  const { rows } = await db.query<DraftRow>(drafts + ' WHERE c.id=$1 FOR UPDATE OF c', [id])
+  if (!rows[0]) throw new AiFailure('NOT_FOUND', '章节不存在', 404)
+  return draft(rows[0])
 }
 
 export async function listChapters(): Promise<Chapter[]> {
@@ -234,24 +219,29 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
     next.publicationId = null
   }
   // 草稿与书架快照共用一个修订条件。等待图片校验期间发生的修改也会导致冲突。
-  const result = await pool().query(
-    `
+  const result = await transaction(async (db) => {
+    const changed = await db.query(
+      `
     UPDATE comic_chapters SET
       title=$3, story=$4, panels=$5, revision=revision+1, updated_at=$6,
       publication=CASE WHEN $7 THEN publication ELSE $8::jsonb END
     WHERE id=$1 AND revision=$2
   `,
-    [
-      id,
-      current.revision,
-      next.title,
-      next.story,
-      JSON.stringify(next.panels),
-      next.updatedAt,
-      action === 'save',
-      action === 'publish' ? JSON.stringify(next) : null,
-    ],
-  )
+      [
+        id,
+        current.revision,
+        next.title,
+        next.story,
+        JSON.stringify(next.panels),
+        next.updatedAt,
+        action === 'save',
+        action === 'publish' ? JSON.stringify(next) : null,
+      ],
+    )
+    if (changed.rowCount && action === 'save')
+      await manualSave(db, current, next.panels, data.resplit === true)
+    return changed
+  })
   if (!result.rowCount) {
     if (action === 'publish' && next.publicationId) await discardPublication(next.publicationId)
     conflict()

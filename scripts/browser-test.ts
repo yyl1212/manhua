@@ -55,6 +55,7 @@ async function stop(child: ChildProcess) {
 async function run() {
   await access('.next/BUILD_ID')
   process.umask(0o077)
+  const withAI = process.argv.includes('--ai')
   const dir = await mkdtemp(join(tmpdir(), 'mh-e2e-'))
   const cancel = () => abort.abort()
   process.once('SIGINT', cancel)
@@ -69,6 +70,8 @@ async function run() {
       DATABASE_URL: database.url,
       STUDIO_DATA_DIR: dir,
       APP_ORIGIN: origin,
+      STUDIO_AI: withAI ? 'local' : 'off',
+      NEXT_TELEMETRY_DISABLED: '1',
       SITE_VISIBILITY: 'private',
       TRUST_PROXY: '0',
       NODE_ENV: 'production',
@@ -79,28 +82,37 @@ async function run() {
     const { pool } = await import('../lib/db')
     const password = randomBytes(32).toString('base64url')
     try {
+      if (withAI) await (await import('../lib/ai/db')).migrate()
       await createAdmin(password)
       await seedSample()
     } finally {
       await pool().end()
     }
 
+    if (withAI) {
+      launch(process.execPath, ['--import', 'tsx', 'scripts/ai-worker.ts'], { ...process.env, ...appEnv })
+    }
     const next = launch(
       process.execPath,
       [require.resolve('next/dist/bin/next'), 'start', '--hostname', host, '-p', String(sitePort)],
-      { ...process.env, ...appEnv, STUDIO_TEST_PASSWORD: undefined },
+      { ...process.env, ...appEnv, STUDIO_LM_TOKEN: undefined, STUDIO_TEST_PASSWORD: undefined },
     )
     await ready(next, async () => {
       const res = await fetch(origin + '/login', { redirect: 'manual', signal: AbortSignal.timeout(2000) })
       await res.body?.cancel()
       return res.ok
     })
-    const browser = launch(process.execPath, ['--import', 'tsx', 'tests/browser.ts'], {
-      ...process.env,
-      APP_ORIGIN: origin,
-      STUDIO_TEST_PASSWORD: password,
-      DATABASE_URL: undefined,
-    })
+    const browser = launch(
+      process.execPath,
+      ['--import', 'tsx', withAI ? 'tests/ai-browser.ts' : 'tests/browser.ts'],
+      {
+        ...process.env,
+        APP_ORIGIN: origin,
+        STUDIO_TEST_PASSWORD: password,
+        DATABASE_URL: undefined,
+        STUDIO_LM_TOKEN: undefined,
+      },
+    )
     const [code] = await once(browser, 'exit', { signal: abort.signal })
     process.exitCode = code ?? 1
   } finally {

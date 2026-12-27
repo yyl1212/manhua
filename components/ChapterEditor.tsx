@@ -7,25 +7,31 @@ import {
   ArrowUp,
   BookOpen,
   BookUp,
+  Brush,
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
   Eye,
+  History,
   ImagePlus,
   Images,
   MessageCircle,
   Plus,
   Save,
   Scissors,
+  Sparkles,
   Trash2,
+  UsersRound,
   X,
 } from 'lucide-react'
 import type { Chapter, Panel } from '@/lib/types'
 import { applyStoryboard, splitStory } from '@/lib/split'
+import AiStudio, { type AiTab } from './ai/AiStudio'
+import { isActive, useAiActivity } from './ai/activity'
 import css from './ChapterEditor.module.css'
 
-type Modal = 'split' | 'delete' | 'publish' | 'unpublish' | 'preview'
+type Modal = 'split' | 'delete' | 'publish' | 'unpublish' | 'preview' | 'saveAi'
 const number = (n: number) => String(n).padStart(2, '0')
 const label = { explain: '知识科普', daily: '生活四格', drama: '剧情连载', free: '自由创作' }
 
@@ -50,6 +56,12 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [modal, setModal] = useState<Modal | null>(null)
+  const [ai, setAi] = useState<AiTab | null>(null)
+  const [pendingTab, setPendingTab] = useState<AiTab>('story')
+  const [resplit, setResplit] = useState(false)
+  const activity = useAiActivity(initial.id, Boolean(ai))
+  const enabled = activity.status?.enabled
+  const activeCount = activity.jobs.filter(isActive).length
   const dialog = useRef<HTMLDialogElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -57,6 +69,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const current = panels[index]
   const missing = panels.filter((p) => !p.image).length
   const dirty =
+    resplit ||
     draft.title !== saved.title ||
     draft.story !== saved.story ||
     JSON.stringify(panels) !== JSON.stringify(saved.panels)
@@ -184,7 +197,14 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     })
   }
 
-  function persist(action?: 'publish' | 'unpublish') {
+  function openAi(tab: AiTab) {
+    if (dirty) {
+      setPendingTab(tab)
+      setModal('saveAi')
+    } else setAi(tab)
+  }
+
+  function persist(action?: 'publish' | 'unpublish', thenOpen?: AiTab) {
     if (action !== 'unpublish' && !draft.title.trim()) {
       setError('请先填写章节名。')
       return
@@ -193,16 +213,16 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
       let version = saved
       if (dirty && action !== 'unpublish') {
         const { revision, title, story } = draft
-        version = await request<Chapter>(base, 'PUT', { revision, title, story, panels })
+        version = await request<Chapter>(base, 'PUT', { revision, title, story, panels, resplit })
+        setResplit(false)
         setSaved(version)
         setDraft(version)
       }
+      if (thenOpen) setAi(thenOpen)
       if (action) {
-        const updated = await request<Chapter>(
-          base + '/publish',
-          action === 'publish' ? 'POST' : 'DELETE',
-          { revision: version.revision },
-        )
+        const updated = await request<Chapter>(base + '/publish', action === 'publish' ? 'POST' : 'DELETE', {
+          revision: version.revision,
+        })
         setSaved(updated)
         // 紧急下架只改变发布状态，保留还未提交的编辑。
         setDraft(
@@ -218,7 +238,10 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     setModal(null)
     if (modal === 'split') {
       update({ panels: applyStoryboard(panels, splitStory(draft.story)) })
+      setResplit(true)
       setIndex(0)
+    } else if (modal === 'saveAi') {
+      persist(undefined, pendingTab)
     } else if (modal === 'delete') {
       update({ panels: panels.filter((_, i) => i !== index) })
       setIndex(Math.min(index, panels.length - 2))
@@ -230,8 +253,14 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const prompts = {
     split: [
       '重新拆分故事？',
-      '按顺序替换已有画面描述和对白，保留原图。多出的已配图分镜移至末尾，请核对图文对应关系。',
+      '按顺序替换已有画面描述和对白，保留原图。多出的已配图分镜移至末尾，请核对图文对应关系。' +
+        (enabled ? '保存后请重新核对镜头与角色，旧候选只供查阅。' : ''),
       '确认拆分',
+    ],
+    saveAi: [
+      '先保存本话？',
+      '本地 AI 使用已保存的稿件。保存不会更新书架，也不会自动开始生成。',
+      '保存并继续',
     ],
     delete: [
       `删除第 ${index + 1} 格？`,
@@ -362,11 +391,25 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
               placeholder="写下故事，用换行分隔镜头…"
               onChange={(e) => update({ story: e.target.value })}
             />
-            <button className={css.split} disabled={!draft.story.trim()} onClick={() => setModal('split')}>
-              <Scissors />
-              本地拆分分镜
-            </button>
-            <p>按句末标点和换行拆分，引号内的台词会填入对白。</p>
+            <div className={css.storyActions}>
+              <button className={css.split} disabled={!draft.story.trim()} onClick={() => setModal('split')}>
+                <Scissors />
+                {enabled ? '本地拆分' : '本地拆分分镜'}
+              </button>
+              {enabled && (
+                <button className={css.aiButton} disabled={conflict} onClick={() => openAi('story')}>
+                  <Sparkles /> AI 分镜
+                </button>
+              )}
+            </div>
+            <p>
+              {enabled
+                ? '本地拆分按标点换行。AI 提案可逐格修改、采纳。'
+                : '按句末标点和换行拆分，引号内的台词会填入对白。'}
+              {!activity.status && activity.issue && (
+                <button onClick={() => void activity.refresh()}>重新检查本地 AI</button>
+              )}
+            </p>
           </section>
           <div className={css.listHeader}>
             <h2>
@@ -463,6 +506,19 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
               </button>
             )}
           </div>
+          {enabled && (
+            <div className={css.aiTools}>
+              <button disabled={conflict} onClick={() => openAi('world')}>
+                <UsersRound /> 角色与画风
+              </button>
+              <button disabled={conflict} onClick={() => openAi('history')}>
+                <History /> 任务记录 {activeCount > 0 && <b>{activeCount} 进行中</b>}
+              </button>
+              <button className={css.aiButton} disabled={conflict} onClick={() => openAi('panel')}>
+                <Brush /> AI 生图
+              </button>
+            </div>
+          )}
           <div className={css.fields}>
             <div>
               <div className={css.subhead}>
@@ -502,12 +558,30 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
         </section>
       </fieldset>
 
-      <dialog
-        className={css.modal}
-        ref={dialog}
-        onClose={() => setModal(null)}
-        aria-labelledby="modal-title"
-      >
+      {ai && (
+        <AiStudio
+          chapter={saved}
+          index={index}
+          initialTab={ai}
+          activity={activity}
+          onClose={() => setAi(null)}
+          onConflict={() => setConflict(true)}
+          onSelect={setIndex}
+          onCommit={(next, focus) => {
+            setSaved(next)
+            setDraft(next)
+            setIndex(
+              Math.max(
+                0,
+                next.panels.findIndex((p) => p.id === (focus ?? current.id)),
+              ),
+            )
+            setError('')
+          }}
+        />
+      )}
+
+      <dialog className={css.modal} ref={dialog} onClose={() => setModal(null)} aria-labelledby="modal-title">
         {modal === 'preview' ? (
           <>
             <header>

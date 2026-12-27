@@ -1,5 +1,6 @@
 import { Check, Undo2, UserRound } from 'lucide-react'
 import { ratios, type AiJob, type AiSettings, type PanelSpec } from '@/lib/ai/types'
+import { imageSizes } from '@/lib/layout'
 import type { Panel } from '@/lib/types'
 import { ReferencePicker, type Upload } from './WorldEditor'
 import css from './Studio.module.css'
@@ -24,6 +25,7 @@ export function ShotEditor({
   editWorld: () => void
 }) {
   const refs = spec.characterRefs
+  const primary = settings.characters.find((c) => c.id === refs[0])
   const referenceCount = settings.characters.filter((c) => refs.includes(c.id) && c.image).length
   return (
     <div className={css.stack}>
@@ -40,6 +42,7 @@ export function ShotEditor({
             {ratio}
           </button>
         ))}
+        <small>{imageSizes[spec.ratio].join(' × ')} 像素</small>
       </div>
       <div className={css.columns}>
         <label>
@@ -93,6 +96,32 @@ export function ShotEditor({
           编辑角色与画风
         </button>
       </div>
+      {primary && (
+        <div className={css.seed}>
+          <div className={css.row}>
+            <button
+              className={css.choice}
+              aria-pressed={options.stable !== false}
+              onClick={() => setOptions({ ...options, stable: true })}
+            >
+              沿用角色种子
+            </button>
+            <button
+              className={css.choice}
+              aria-pressed={options.stable === false}
+              onClick={() => setOptions({ ...options, stable: false })}
+            >
+              使用新种子
+            </button>
+          </div>
+          <small>
+            {options.stable === false
+              ? '本次随机选择种子，仍使用已选的角色参考图。'
+              : `由首位角色「${primary.name}」的外观、定稿和画风确定种子，配角变化不影响种子。`}
+            {!primary.image && '建议先为首位角色选定一张参考图。'}
+          </small>
+        </div>
+      )}
       <div className={css.columns}>
         <label>
           连续性
@@ -139,7 +168,7 @@ export function ShotEditor({
   )
 }
 
-export type ImageOptions = { instruction: string; reference: string | null }
+export type ImageOptions = { instruction: string; reference: string | null; stable?: boolean }
 
 export function resultUrl(job: AiJob) {
   return '/api/ai/results/' + job.resultId + '/image'

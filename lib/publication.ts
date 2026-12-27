@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renderPanel } from './render'
+import { comicPages } from './layout'
+import { renderPage } from './render'
 import type { Panel } from './types'
 
 function directory(id: string) {
@@ -23,8 +24,8 @@ export async function preparePublication(id: string, panels: Panel[]) {
   await mkdir(join(root, '..'), { recursive: true, mode: 0o700 })
   await mkdir(root, { mode: 0o700 })
   try {
-    for (const [index, panel] of panels.entries()) {
-      const image = await renderPanel(panel)
+    for (const [index, rows] of comicPages(panels).entries()) {
+      const image = await renderPage(rows)
       await writeFile(join(root, index + '.jpg'), image, { flag: 'wx', mode: 0o600 })
     }
   } catch (e) {

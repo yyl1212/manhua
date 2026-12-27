@@ -1,3 +1,4 @@
+import { isFrame } from './layout'
 import type { PoolClient } from 'pg'
 import { manualSave } from './ai/panels'
 import { transaction } from './ai/db'
@@ -67,8 +68,10 @@ export function validatePanels(value: unknown): Panel[] {
     ) {
       throw new ComicError(400, '请选择已上传的图片')
     }
+    if (panel.frame !== undefined && !isFrame(panel.frame)) throw new ComicError(400, '请检查画格版式和尺寸')
     return {
       id,
+      ...(panel.frame ? { frame: panel.frame } : {}),
       description: text(panel.description, '画面描述', 1000),
       dialogue: text(panel.dialogue, '对白', 256),
       image,
@@ -205,6 +208,11 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
     next.title = text(data.title, '标题', 80, true)
     next.story = text(data.story, '故事', 10000)
     next.panels = validatePanels(data.panels)
+    // 旧版保存请求中没有 frame，不能因只修改对白而丢失已设定的版式。
+    for (const panel of next.panels) {
+      const previous = current.panels.find((p) => p.id === panel.id)
+      if (!panel.frame && previous?.frame) panel.frame = previous.frame
+    }
   } else if (action === 'publish') {
     const ready = await Promise.all(next.panels.map((p) => p.image && imageExists(p.image)))
     if (!ready.every(Boolean)) throw new ComicError(400, '请先为每一格选好可用的图片')

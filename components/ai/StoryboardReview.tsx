@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ArrowUp, ArrowDown, Check, MinusCircle, Undo2 } from 'lucide-react'
 import type { AiSettings, PlanRow, Proposal } from '@/lib/ai/types'
 import type { Panel } from '@/lib/types'
+import { layoutNames, paginatePlan } from '@/lib/layout'
+import { PagePreview, RatioSelect } from './FramePlanner'
 import css from './Studio.module.css'
 
 type Props = {
@@ -29,6 +31,9 @@ export default function StoryboardReview({
   const [edits, setEdits] = useState(() =>
     proposal.panels.map((p, proposalIndex) => ({
       proposalIndex,
+      ratio: p.frame ? p.ratio : undefined,
+      shot: p.shot,
+      continuity: p.continuity,
       description: p.action,
       dialogue: p.dialogue.map((line) => line.text).join('\n'),
     })),
@@ -47,6 +52,16 @@ export default function StoryboardReview({
   })
   const positions = order.length ? order : lines.map((_, i) => i)
   const rows = positions.map((i) => lines[i])
+  const draft = rows.map((row) => {
+    const prior = original.find((p) => p.id === row.panelId)
+    const next = row.proposalIndex === null ? undefined : proposal.panels[row.proposalIndex]
+    const frame = next?.frame ?? prior?.frame
+    return {
+      image: prior?.image,
+      frame: frame && { ...frame, ratio: row.ratio ?? next?.ratio ?? frame.ratio },
+    }
+  })
+  const preview = paginatePlan(draft, (i) => original.find((p) => p.id === rows[i].panelId)?.frame)
   const selected = edits.filter((_, i) => targets[i] !== -2)
   const removedImages = original.filter((panel) => remove.includes(panel.id) && panel.image).length
   const invalid = !selected.length || selected.some((e) => !e.description.trim()) || rows.length > 48
@@ -106,7 +121,9 @@ export default function StoryboardReview({
             <div className={css.row}>
               <strong>提案 {i + 1}</strong>
               <small>
-                {source.ratio} · {source.shot}
+                {[source.frame ? layoutNames[source.frame.layout] : source.ratio, scene, ...people]
+                  .filter(Boolean)
+                  .join(' · ')}
               </small>
               <select
                 className={css.push}
@@ -140,6 +157,19 @@ export default function StoryboardReview({
             )}
             {targets[i] !== -2 && (
               <>
+                {e.ratio && (
+                  <div className={css.row}>
+                    <label className={css.count}>
+                      画幅
+                      <RatioSelect
+                        label={`提案 ${i + 1} 画幅`}
+                        ratio={e.ratio}
+                        change={(ratio) => patch({ ratio })}
+                      />
+                    </label>
+                    {e.ratio !== source.ratio && <small>画幅已调整，请核对镜头构图。</small>}
+                  </div>
+                )}
                 <div className={css.columns}>
                   <label>
                     画面
@@ -166,13 +196,43 @@ export default function StoryboardReview({
                       )}
                   </label>
                 </div>
-                <small>{[scene, ...people, source.continuity].filter(Boolean).join(' · ')}</small>
+                <div className={css.columns}>
+                  <label>
+                    镜头
+                    <textarea
+                      aria-label={`提案 ${i + 1} 镜头`}
+                      rows={2}
+                      maxLength={120}
+                      value={e.shot}
+                      onChange={(evt) => patch({ shot: evt.target.value })}
+                    />
+                  </label>
+                  <label>
+                    连续性
+                    <textarea
+                      aria-label={`提案 ${i + 1} 连续性`}
+                      rows={2}
+                      maxLength={300}
+                      value={e.continuity}
+                      onChange={(evt) => patch({ continuity: evt.target.value })}
+                    />
+                  </label>
+                </div>
               </>
             )}
           </article>
         )
       })}
       <h3>最终顺序 · {rows.length} / 48</h3>
+      {preview.some((p) => p.frame) && (
+        <>
+          <PagePreview panels={preview} />
+          <small>
+            画框编号对应下方列表，成稿对白另排。
+            {preview.some((p) => !p.frame) && '未设置画幅的旧格用占位框表示，成稿保留原图比例。'}
+          </small>
+        </>
+      )}
       <div className={css.plan}>
         {rows.map((row, i) => {
           const before = original.findIndex((p) => p.id === row.panelId)

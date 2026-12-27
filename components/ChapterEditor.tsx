@@ -26,6 +26,8 @@ import {
   X,
 } from 'lucide-react'
 import type { Chapter, Panel } from '@/lib/types'
+import { comicPages, layouts, layoutNames, makeFrames, type Layout } from '@/lib/layout'
+import { RatioSelect } from './ai/FramePlanner'
 import { applyStoryboard, splitStory } from '@/lib/split'
 import AiStudio, { type AiTab } from './ai/AiStudio'
 import { isActive, useAiActivity } from './ai/activity'
@@ -37,12 +39,14 @@ const label = { explain: '知识科普', daily: '生活四格', drama: '剧情�
 
 function PanelPreview({ panel, position }: { panel: Panel; position: number }) {
   return (
-    <figure className={css.figure}>
-      {panel.image ? (
-        <img alt={panel.description || `第 ${position} 格`} src={panel.image} />
-      ) : (
-        <div className={css.sketch}>{panel.description || '尚未配图'}</div>
-      )}
+    <figure className={css.figure} data-framed={!!panel.frame}>
+      <div className={css.art} style={{ aspectRatio: panel.frame?.ratio.replace(':', '/') }}>
+        {panel.image ? (
+          <img alt={panel.description || `第 ${position} 格`} src={panel.image} />
+        ) : (
+          <div className={css.sketch}>{panel.description || '尚未配图'}</div>
+        )}
+      </div>
       {panel.dialogue && <figcaption>{panel.dialogue}</figcaption>}
     </figure>
   )
@@ -67,6 +71,10 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const list = useRef<HTMLDivElement>(null)
   const { panels } = draft
   const current = panels[index]
+  const pages = comicPages(panels)
+  const uniform = panels.every((p) => p.frame?.layout === current.frame?.layout)
+  const layout = uniform ? current.frame?.layout : undefined
+  const pageNumber = pages.findIndex((rows) => rows.some((row) => row.includes(current))) + 1
   const missing = panels.filter((p) => !p.image).length
   const dirty =
     resplit ||
@@ -135,16 +143,43 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     update({ panels: panels.map((p, i) => (i === index ? { ...p, ...patch } : p)) })
   }
 
+  function reflow(next: Layout) {
+    if (
+      !window.confirm(
+        '按「' +
+          layoutNames[next] +
+          '」重新安排全话 ' +
+          panels.length +
+          ' 格和画幅？保留所有图片、描述和对白，保存后生效。',
+      )
+    )
+      return
+    const frames = makeFrames(next, panels.length)
+    update({ panels: panels.map((p, i) => ({ ...p, frame: frames[i] })) })
+  }
+
   function move(offset: number) {
     const result = [...panels]
     result.splice(index + offset, 0, ...result.splice(index, 1))
+    // 在同一版式内调序时，分页位置留在原处，绘图比例随画格移动。
+    if (current.frame && current.frame.layout === panels[index + offset].frame?.layout) {
+      for (const i of [index, index + offset]) {
+        result[i] = { ...result[i], frame: { ...result[i].frame!, start: panels[i].frame!.start } }
+      }
+    }
     update({ panels: result })
     setIndex(index + offset)
   }
 
   function insert() {
     const result = [...panels]
-    result.splice(index + 1, 0, { id: crypto.randomUUID(), description: '', dialogue: '', image: null })
+    result.splice(index + 1, 0, {
+      id: crypto.randomUUID(),
+      description: '',
+      dialogue: '',
+      image: null,
+      ...(current.frame ? { frame: { ...current.frame, start: current.frame.layout === 'strip' } } : {}),
+    })
     update({ panels: result })
     setIndex(index + 1)
   }
@@ -488,6 +523,40 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
               if (image) upload(image)
             }}
           />
+          <div className={css.pageTools}>
+            <label>
+              本话版式
+              <select
+                aria-label="本话版式"
+                value={layout ?? ''}
+                onChange={(e) => reflow(e.target.value as Layout)}
+              >
+                {!layout && (
+                  <option value="" disabled>
+                    {uniform ? '原图单格' : '混合版式'}
+                  </option>
+                )}
+                {layouts.map((id) => (
+                  <option key={id} value={id}>
+                    {layoutNames[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {current.frame && (
+              <label>
+                本格画幅
+                <RatioSelect
+                  label="本格画幅"
+                  ratio={current.frame.ratio}
+                  change={(ratio) => editPanel({ frame: { ...current.frame!, ratio } })}
+                />
+              </label>
+            )}
+            <small>
+              第 {pageNumber} / {pages.length} 页
+            </small>
+          </div>
           <div className={css.board}>
             {current.image ? (
               <>
@@ -591,8 +660,16 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
               </button>
             </header>
             <div className={css.preview}>
-              {panels.map((panel, i) => (
-                <PanelPreview key={panel.id} panel={panel} position={i + 1} />
+              {pages.map((rows, i) => (
+                <section key={i} aria-label={`第 ${i + 1} 页`} className={css.sheet}>
+                  {rows.map((row, j) => (
+                    <div key={j} className={css.previewRow}>
+                      {row.map((panel) => (
+                        <PanelPreview key={panel.id} panel={panel} position={panels.indexOf(panel) + 1} />
+                      ))}
+                    </div>
+                  ))}
+                </section>
               ))}
             </div>
           </>

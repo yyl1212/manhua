@@ -1,3 +1,4 @@
+import { imageSizes as sizes } from '../../layout'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
@@ -12,14 +13,6 @@ const root = resolve('.local/draw-things')
 const model = 'flux_2_klein_4b_q6p.ckpt'
 const binary = join(root, 'bin/draw-things-cli')
 const sandbox = '/usr/bin/sandbox-exec'
-const sizes: Record<Ratio, [number, number]> = {
-  '1:1': [1024, 1024],
-  '4:3': [1024, 768],
-  '3:4': [768, 1024],
-  '3:2': [1152, 768],
-  '2:1': [1280, 640],
-}
-
 // 已实际离线验收的 v26.1128.0 和 4B 依赖。运行期间只在文件变化时重新读全量内容。
 const fingerprints = {
   'bin/draw-things-cli': '6e29cdde08ccd07d29b429caf09d5178a5b3d4db30253a680c74ba95f76cc2b3',

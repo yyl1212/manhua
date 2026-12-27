@@ -1,9 +1,17 @@
+import { isFrame, makeFrames } from '../layout'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { pool } from '../db'
 import { lockChapter } from '../comics'
 import { transaction } from './db'
-import { AiFailure, type AiJob, type AiStatus, type JobRequest } from './types'
+import {
+  AiFailure,
+  portraitViews,
+  type PortraitView,
+  type AiJob,
+  type AiStatus,
+  type JobRequest,
+} from './types'
 import { check, digest, uuid, text, imageUrl, matchRequest, object, revision } from './validate'
 import { snapshot } from './visual'
 
@@ -35,7 +43,10 @@ function request(raw: unknown): JobRequest {
     'key',
     'chapterId',
     'revision',
-    ...(kind === 'storyboard' ? ['count', 'range'] : ['target', 'reference', 'instruction']),
+    ...(kind === 'storyboard'
+      ? ['count', 'range', 'frames', 'lead']
+      : ['target', 'reference', 'instruction']),
+    ...(kind === 'panel' ? ['stable'] : kind === 'character' ? ['view'] : []),
   ]
   check(
     Object.keys(data).every((key) => allowed.includes(key)),
@@ -53,6 +64,20 @@ function request(raw: unknown): JobRequest {
       Number.isInteger(data.count) && Number(data.count) >= 1 && Number(data.count) <= 12,
       '分镜格数应为 1 到 12',
     )
+    const frames = data.frames
+    if (frames !== undefined) {
+      check(
+        Array.isArray(frames) && frames.length === data.count && frames.every(isFrame),
+        '每格都需要指定版式和画幅',
+      )
+      const plan = makeFrames(frames[0].layout, frames.length)
+      check(
+        frames.every((f, i) => f.layout === plan[i].layout && f.start === plan[i].start),
+        '请使用同一版式并检查分页',
+      )
+      req.frames = frames
+    }
+    if (data.lead !== undefined) req.lead = uuid(data.lead)
     const range = data.range
     if (range !== undefined) {
       check(
@@ -66,6 +91,14 @@ function request(raw: unknown): JobRequest {
       req.range = range
     }
     return { ...req, count: Number(data.count) }
+  }
+  if (data.view !== undefined) {
+    check(typeof data.view === 'string' && Object.hasOwn(portraitViews, data.view), '请选择角色定稿视角')
+    req.view = data.view as PortraitView
+  }
+  if (data.stable !== undefined) {
+    check(typeof data.stable === 'boolean', '请选择是否沿用角色种子')
+    req.stable = data.stable
   }
   return {
     ...req,

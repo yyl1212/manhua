@@ -55,7 +55,9 @@ async function stop(child: ChildProcess) {
 async function run() {
   await access('.next/BUILD_ID')
   process.umask(0o077)
-  const withAI = process.argv.includes('--ai')
+  const four = process.argv.includes('--four')
+  const withAI = four || process.argv.includes('--ai')
+  const testFile = four ? 'tests/four-browser.ts' : withAI ? 'tests/ai-browser.ts' : 'tests/browser.ts'
   const dir = await mkdtemp(join(tmpdir(), 'mh-e2e-'))
   const cancel = () => abort.abort()
   process.once('SIGINT', cancel)
@@ -102,17 +104,13 @@ async function run() {
       await res.body?.cancel()
       return res.ok
     })
-    const browser = launch(
-      process.execPath,
-      ['--import', 'tsx', withAI ? 'tests/ai-browser.ts' : 'tests/browser.ts'],
-      {
-        ...process.env,
-        APP_ORIGIN: origin,
-        STUDIO_TEST_PASSWORD: password,
-        DATABASE_URL: undefined,
-        STUDIO_LM_TOKEN: undefined,
-      },
-    )
+    const browser = launch(process.execPath, ['--import', 'tsx', testFile], {
+      ...process.env,
+      APP_ORIGIN: origin,
+      STUDIO_TEST_PASSWORD: password,
+      DATABASE_URL: undefined,
+      STUDIO_LM_TOKEN: undefined,
+    })
     const [code] = await once(browser, 'exit', { signal: abort.signal })
     process.exitCode = code ?? 1
   } finally {

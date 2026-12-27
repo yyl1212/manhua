@@ -1,3 +1,4 @@
+import { paginatePlan } from '../layout'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { lockChapter, validatePanels } from '../comics'
@@ -8,7 +9,7 @@ import { transaction } from './db'
 import { discardPending, prepareImage } from './assets'
 import { loadSettings, saveWorld, updateDraft } from './settings'
 import { readSpecs, storeSpecs } from './panels'
-import { AiFailure, type JobKind, type JobSnapshot, type Proposal } from './types'
+import { AiFailure, ratios, type Ratio, type JobKind, type JobSnapshot, type Proposal } from './types'
 import { check, digest, matchRequest, object, revision, stale, text, uuid } from './validate'
 import { snapshot } from './visual'
 
@@ -55,17 +56,32 @@ async function storyboard(db: PoolClient, ch: Chapter, proposal: Proposal, data:
       '提案编号错误或重复',
     )
     used.add(i)
-    const { action, dialogue, ...fields } = proposal.panels[i]
+    const { action, dialogue, frame, ...fields } = proposal.panels[i]
+    if (row.ratio !== undefined) {
+      check(frame && ratios.includes(row.ratio as Ratio), '请检查提案画幅')
+      fields.ratio = row.ratio as Ratio
+    }
+    if (row.shot !== undefined) fields.shot = text(row.shot, 120)
+    if (row.continuity !== undefined) fields.continuity = text(row.continuity, 300)
+    const layout = frame ?? prior?.frame
     const id = prior?.id ?? randomUUID()
     const description = row.description === undefined ? action : text(row.description, 1000, true)
     const proposed = dialogue.map((d) => d.text).join('\n')
     const lines = row.dialogue === undefined ? proposed : text(row.dialogue, 256)
-    panels.push({ id, description, dialogue: lines, image: prior?.image ?? null })
+    panels.push({
+      id,
+      description,
+      dialogue: lines,
+      image: prior?.image ?? null,
+      ...(layout ? { frame: { ...layout, ratio: fields.ratio } } : {}),
+    })
     const speakers = lines === proposed ? dialogue.map((d) => d.speakerRef) : undefined
     updated.push({ instance: randomUUID(), spec: { ...fields, speakers, panelId: id, needsReview: false } })
   }
   check(!originals.size && used.size > 0, '请确认每个原画格的去向并至少选择一条建议')
-  const checked = validatePanels(panels)
+  const checked = validatePanels(
+    paginatePlan(panels, (i) => ch.panels.find((p) => p.id === panels[i].id)?.frame),
+  )
   await storeSpecs(db, ch.id, updated)
   return checked
 }
@@ -121,6 +137,10 @@ export async function applyResult(resultId: string, raw: unknown) {
             revision: ch.revision,
             range: input.range,
             count: input.story?.count,
+            frames: input.story?.frames,
+            lead: input.story?.lead,
+            stable: input.stable,
+            view: input.view,
             instruction: input.instruction,
             reference: input.reference,
           },
@@ -163,7 +183,18 @@ export async function applyResult(resultId: string, raw: unknown) {
         recipient.image = next
         if (kind === 'character') await saveWorld(db, ch, settings)
       } else {
-        if (!proposal) stale()
+        if (!proposal || !input.story || proposal.panels.length !== input.story.count) stale()
+        // 升级期间旧工作进程可能忽略新增的版式或主角要求，不接受这种不匹配的结果。
+        const { frames, lead } = input.story
+        for (const [i, panel] of proposal.panels.entries()) {
+          const expected = frames?.[i]
+          if (
+            expected &&
+            (panel.ratio !== expected.ratio || digest(panel.frame ?? null) !== digest(expected))
+          )
+            stale()
+          if (lead && panel.characterRefs[0] !== lead) stale()
+        }
         panels = await storyboard(db, ch, proposal, data)
       }
       await db.query(

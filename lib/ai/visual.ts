@@ -18,6 +18,22 @@ import { check, digest, stale } from './validate'
 const roleText = ({ name, description }: Profile) => name + (description ? '，' + description : '')
 const storyRole = ({ id, name, description }: Profile) => ({ id, name, description })
 
+// 主角的外观、定稿内容和画风相同，跨格、跨话、换配角也沿用相同的起始噪声种子。
+export function characterSeed(actor: Profile, style: string, fingerprint?: string) {
+  return Number.parseInt(digest([actor.name, actor.description, style, fingerprint]).slice(0, 8), 16)
+}
+
+export function identityGuide(actors: Profile[]) {
+  const cast =
+    actors.length === 1
+      ? 'Draw this character exactly once.'
+      : 'Draw each of these two characters once, with distinct features.'
+  const lock = actors.some((a) => a.image)
+    ? 'Match the character reference exactly: same face, silhouette, proportions, colors, markings and clothing. Change pose and expression to show the new action.'
+    : 'Keep the specified face, silhouette, proportions, colors and clothing consistent.'
+  return cast + ' ' + lock
+}
+
 // 生成与采纳共用同一个输入构造器。顺序、对白与普通换图不参与画面匹配。
 export async function snapshot(
   db: PoolClient,
@@ -37,7 +53,13 @@ export async function snapshot(
       excerpt.isWellFormed() && excerpt.trim() && (!range || range[1] <= normalized.length),
       '请重新选择故事片段',
     )
+    if (req.lead && !s.characters.some((c) => c.id === req.lead)) {
+      if (reviewing) stale()
+      throw new AiFailure('INVALID_INPUT', '请选择当前设定中的主角')
+    }
     const story: StoryInput = {
+      frames: req.frames,
+      lead: req.lead,
       story: excerpt,
       template: ch.template,
       topics: ch.topics,
@@ -59,12 +81,20 @@ export async function snapshot(
   let instance: string | undefined
   let targetState: unknown
   const references: string[] = []
+  let lead: Profile | undefined
+  // 旧任务没有 stable，复核时仍按原配方还原。
+  const stable = req.kind === 'panel' && !reviewing ? (req.stable ?? true) : req.stable
   if (req.kind === 'character') {
     const actor = s.characters.find((c) => c.id === req.target)
     if (!actor) stale()
     original = actor.image
+    const view = {
+      angle: 'three-quarter view',
+      front: 'front view facing the camera',
+      side: 'side profile facing right',
+    }[req.view ?? 'angle']
     base.push(
-      'One character only. Full body, three-quarter view, clear silhouette against a plain light background.',
+      'One character only. Full body, ' + view + ', clear silhouette against a plain light background.',
       roleText(actor),
     )
     targetState = storyRole(actor)
@@ -91,6 +121,10 @@ export async function snapshot(
       if (actor.image) references.push(actor.image)
       base.push((actor.image ? 'Reference ' + references.length + ' — ' : 'Character — ') + roleText(actor))
     }
+    if (actors.length && stable !== undefined) {
+      lead = actors[0]
+      base.push(identityGuide(actors))
+    }
     if (scene) base.push('场景：' + roleText(scene))
     if (spec.shot) base.push('镜头：' + spec.shot)
     base.push('本格动作：' + panel.description)
@@ -98,7 +132,13 @@ export async function snapshot(
   }
   if (req.reference && !references.includes(req.reference)) {
     references.push(req.reference)
-    base.push('Reference ' + references.length + ' — additional visual reference.')
+    base.push(
+      'Reference ' +
+        references.length +
+        (lead
+          ? ' — use only for pose and composition. Keep the original character design.'
+          : ' — additional visual reference.'),
+    )
   }
   check(references.length <= 2, '最多使用两张参考图，请减少角色参考或附加图片')
   if (req.instruction) base.push(req.instruction)
@@ -114,14 +154,20 @@ export async function snapshot(
   }
   const recipe = 'draw-things-26.1128.0-klein4b-q6p-4steps-cfg1-v1'
   const image = { prompt, ratio, references, fingerprints }
-  const visual = digest({ recipe, instance, targetState, image })
+  const visual = digest({ recipe, instance, targetState, image, stable })
+  const seed =
+    stable && lead
+      ? characterSeed(lead, s.style, lead.image ? fingerprints[0] : undefined)
+      : randomInt(0x100000000)
   return {
     recipe,
     instance,
+    stable,
     visual,
     original,
+    view: req.view,
     reference: req.reference,
     instruction: req.instruction,
-    image: { ...image, seed: randomInt(0x100000000) },
+    image: { ...image, seed },
   }
 }

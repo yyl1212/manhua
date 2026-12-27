@@ -347,6 +347,71 @@
 .toolbar div:last-child button:last-child {
   color: var(--vermillion);
 }
+.pageTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 20px 12px;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: #526070;
+}
+.pageTools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pageTools select {
+  font: inherit;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 5px 6px;
+  background: #faf9f6;
+  border-radius: 6px;
+}
+.pageTools small {
+  margin-left: auto;
+}
+.sheet {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.previewRow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.modal:has(.sheet) {
+  width: min(92vw, 660px);
+}
+.preview .figure[data-framed='true'] {
+  border: none;
+}
+.preview .figure[data-framed='true'] .art {
+  border: 2px solid var(--ink);
+}
+.art {
+  min-width: 0;
+}
+.figure[data-framed='true'] .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview .figure[data-framed='true'] .sketch {
+  height: 100%;
+  overflow: auto;
+  padding: 12px;
+}
+.previewRow:has(figure + figure) figcaption {
+  margin: 10px auto 0;
+  font-size: clamp(12px, 2.7vw, 18px);
+  line-height: 1.4;
+  padding: 6px 10px;
+}
 .board {
   position: relative;
   padding: 26px;
@@ -372,6 +437,11 @@
   display: block;
   width: 100%;
   height: auto;
+}
+.board .figure[data-framed='true'] .art {
+  margin-inline: auto;
+  height: auto;
+  max-height: min(46vh, 500px);
 }
 .board img {
   max-height: min(46vh, 500px);

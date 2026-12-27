@@ -1,3 +1,4 @@
+import type { PanelFrame } from '../layout'
 import type { Chapter } from '../types'
 
 export class AiFailure extends Error {
@@ -31,6 +32,8 @@ export type AiSettings = World & {
 }
 export type AiUpdate = { chapter: Chapter; settings: AiSettings }
 export type StoryInput = {
+  frames?: PanelFrame[]
+  lead?: string
   story: string
   template: Chapter['template']
   topics: string[]
@@ -41,6 +44,7 @@ export type StoryInput = {
   scenes: Omit<Profile, 'image'>[]
 }
 export type ProposalPanel = Omit<PanelSpec, 'panelId' | 'needsReview' | 'speakers'> & {
+  frame?: PanelFrame
   action: string
   dialogue: { speakerRef: string | null; text: string }[]
 }
@@ -55,6 +59,8 @@ export type ImageInput = {
 export type AiStatus = { enabled: boolean; online: boolean; storyboard: string | null; image: string | null }
 export type JobKind = 'storyboard' | 'character' | 'panel'
 export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled' | 'failed' | 'interrupted'
+export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const
+export type PortraitView = keyof typeof portraitViews
 export type JobRequest = {
   key: string
   chapterId: string
@@ -62,7 +68,11 @@ export type JobRequest = {
   kind: JobKind
   target?: string
   count?: number
+  frames?: PanelFrame[]
+  lead?: string
   range?: number[]
+  view?: PortraitView
+  stable?: boolean
   instruction?: string
   reference?: string | null
 }
@@ -86,6 +96,8 @@ export type JobSnapshot = {
   image?: ImageInput
   instance?: string
   original?: string | null
+  view?: PortraitView
+  stable?: boolean
   instruction?: string
   reference?: string | null
   recipe: string
@@ -94,6 +106,9 @@ export type JobSnapshot = {
 export type PlanRow = {
   panelId: string | null
   proposalIndex: number | null
+  ratio?: Ratio
+  shot?: string
+  continuity?: string
   description?: string
   dialogue?: string
 }

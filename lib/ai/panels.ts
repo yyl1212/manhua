@@ -23,7 +23,11 @@ export async function readSpecs(db: PoolClient, ch: Chapter) {
     [ch.id],
   )
   const known = new Map(res.rows.map((r) => [r.spec.panelId, r]))
-  return ch.panels.map((p) => known.get(p.id) ?? { instance: randomUUID(), spec: emptySpec(p.id) })
+  return ch.panels.map((p) => {
+    const row = known.get(p.id) ?? { instance: randomUUID(), spec: emptySpec(p.id) }
+    if (p.frame) row.spec.ratio = p.frame.ratio
+    return row
+  })
 }
 
 // 调用处已经持有章节行锁。退役实例永不重用，包括文本 ID 删除后再新增。
@@ -49,8 +53,9 @@ export async function manualSave(db: PoolClient, ch: Chapter, panels: Panel[], r
   const old = await readSpecs(db, ch)
   const rows = panels.map((p) => {
     const i = ch.panels.findIndex((prev) => prev.id === p.id)
-    if (i < 0 || resplit) return { instance: randomUUID(), spec: emptySpec(p.id) }
-    const row = old[i]
+    const row = i < 0 || resplit ? { instance: randomUUID(), spec: emptySpec(p.id) } : old[i]
+    if (p.frame) row.spec.ratio = p.frame.ratio
+    if (i < 0 || resplit) return row
     if (p.dialogue !== ch.panels[i].dialogue) delete row.spec.speakers
     if (p.description !== ch.panels[i].description) row.spec.needsReview = true
     return row

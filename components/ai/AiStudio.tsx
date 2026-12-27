@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import {
   AiFailure,
+  portraitViews,
+  type PortraitView,
   type AiJob,
   type AiSettings,
   type AiUpdate,
@@ -24,8 +26,10 @@ import {
   type JobRequest,
 } from '@/lib/ai/types'
 import type { Chapter } from '@/lib/types'
+import { makeFrames } from '@/lib/layout'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
 import WorldEditor, { type Upload } from './WorldEditor'
+import FramePlanner from './FramePlanner'
 import StoryboardReview from './StoryboardReview'
 import ImageCandidates, { type ImageOptions, resultUrl, ShotEditor } from './ImageCandidates'
 import css from './Studio.module.css'
@@ -74,9 +78,25 @@ export default function AiStudio({
   const [tab, setTab] = useState(initialTab)
   const [saved, setSaved] = useState<AiSettings>()
   const [settings, setSettings] = useState<AiSettings>()
-  const [count, setCount] = useState(['explain', 'daily'].includes(chapter.template) ? 4 : 6)
+  const [frames, setFrames] = useState(() => {
+    const layout = chapter.panels[0].frame?.layout
+    if (layout && chapter.panels.every((p) => p.frame?.layout === layout)) {
+      return makeFrames(layout, Math.min(12, chapter.panels.length)).map((frame, i) => ({
+        ...frame,
+        ratio: chapter.panels[i].frame!.ratio,
+      }))
+    }
+    return makeFrames(
+      chapter.template === 'daily' ? 'grid' : 'strip',
+      ['explain', 'daily'].includes(chapter.template) ? 4 : 6,
+    )
+  })
+  const count = frames.length
+  const [leadId, setLeadId] = useState('')
+  const lead = settings?.characters.find((c) => c.id === leadId)
   const excerpt = useRef<HTMLTextAreaElement>(null)
   const [range, setRange] = useState<number[]>()
+  const [view, setView] = useState<PortraitView>('angle')
   const [role, setRole] = useState('')
   const [selected, setSelected] = useState('')
   const [options, setOptions] = useState<ImageOptions>({ instruction: '', reference: null })
@@ -198,7 +218,7 @@ export default function AiStudio({
     })
   }
 
-  function generate() {
+  function generate(redraw = false) {
     if (editing && !window.confirm('生成新提案会放弃对当前提案的修改，确定继续？')) return
     void run('提交任务', async () => {
       const version = await save()
@@ -206,8 +226,11 @@ export default function AiStudio({
         kind,
         chapterId: chapter.id,
         revision: version.revision,
-        ...(kind === 'storyboard' ? { count, range } : { target }),
-        ...(kind === 'panel' ? options : {}),
+        ...(kind === 'storyboard' ? { count, range, frames, lead: lead?.id } : { target }),
+        ...(kind === 'character' ? { view } : {}),
+        ...(kind === 'panel'
+          ? { ...options, stable: !redraw && options.stable !== false && Boolean(spec?.characterRefs.length) }
+          : {}),
       }
       const accepted = await activity.send<AiJob>('/api/ai/jobs', input)
       remember(accepted)
@@ -259,7 +282,20 @@ export default function AiStudio({
     return (
       <div className={css.row}>
         <small>{kind === 'storyboard' ? 'LM Studio' : 'Draw Things · 4B'}　仅在本机生成</small>
-        <button className={css.primary} disabled={disabled || unavailable} onClick={generate}>
+        {kind === 'panel' &&
+          options.stable !== false &&
+          Boolean(spec?.characterRefs.length) &&
+          matches.some((m) => m.resultId) && (
+            <button
+              className={css.light}
+              disabled={disabled || unavailable}
+              onClick={() => generate(true)}
+              title="换一个随机种子"
+            >
+              <RefreshCw /> {dirty && '保存并'}再画一张
+            </button>
+          )}
+        <button className={css.primary} disabled={disabled || unavailable} onClick={() => generate()}>
           <Sparkles /> {dirty && '保存并'}
           {label}
         </button>
@@ -365,7 +401,17 @@ export default function AiStudio({
                   <h3>故事原文</h3>
                   <label className={css.count}>
                     目标格数
-                    <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                    <select
+                      value={count}
+                      onChange={(e) =>
+                        setFrames(
+                          makeFrames(frames[0].layout, Number(e.target.value)).map((frame, i) => ({
+                            ...frame,
+                            ratio: frames[i]?.ratio ?? frame.ratio,
+                          })),
+                        )
+                      }
+                    >
                       {Array.from({ length: 12 }, (_, i) => (
                         <option value={i + 1} key={i}>
                           {i + 1} 格
@@ -427,6 +473,39 @@ export default function AiStudio({
                     onChange={(e) => setSettings({ ...settings, previous: e.target.value })}
                   />
                 </details>
+                <div className={css.row}>
+                  <h3>每格出场的主角</h3>
+                  {lead?.image && <img className={css.thumb} src={lead.image} alt="主角定稿" />}
+                  {settings.characters.length > 0 && (
+                    <select
+                      className={css.lead}
+                      aria-label="每格出场的主角"
+                      value={lead?.id ?? ''}
+                      onChange={(e) => setLeadId(e.target.value)}
+                    >
+                      <option value="">按剧情安排</option>
+                      {settings.characters.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name || '未命名角色'}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button className={css.link} onClick={() => navigate('world')}>
+                    {settings.characters.length ? '管理角色' : '先添加角色'}
+                  </button>
+                </div>
+                {lead && (
+                  <small>
+                    {lead.image
+                      ? '每格优先使用这张定稿。可在生图时核对动作和外观。'
+                      : '已指定主角。建议先在「角色与画风」采用一张定稿，再连续生图。'}
+                  </small>
+                )}
+                <FramePlanner frames={frames} change={setFrames} />
+                {job?.proposal && !job.applied && (
+                  <small>以上选项用于下次生成。调整现有提案的画幅，请在下方逐格修改。</small>
+                )}
                 {trigger('生成分镜', !chapter.story.trim())}
                 {pending}
                 {job?.applied && job.proposal && (
@@ -480,6 +559,20 @@ export default function AiStudio({
                 }}
                 upload={upload}
               >
+                <div className={css.row} role="group" aria-label="角色定稿视角">
+                  <strong>定稿视角</strong>
+                  {Object.entries(portraitViews).map(([id, name]) => (
+                    <button
+                      key={id}
+                      className={css.choice}
+                      aria-pressed={view === id}
+                      onClick={() => setView(id as PortraitView)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <small>先核对脸型、服装和肢体数量，再用同一张定稿连续生图。侧面适合检查轮廓和尾巴。</small>
                 {trigger('生成角色图', !character?.name.trim() || !character?.description.trim())}
                 {images}
               </WorldEditor>

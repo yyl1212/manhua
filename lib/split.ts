@@ -66,6 +66,7 @@ export function splitStory(story: string): Scene[] {
 export function applyStoryboard(panels: Panel[], scenes: Scene[]): Panel[] {
   const updated = scenes.map((scene, i) => ({
     ...scene,
+    ...(panels[i]?.frame ? { frame: panels[i].frame } : {}),
     id: panels[i]?.id ?? crypto.randomUUID(),
     image: panels[i]?.image ?? null,
   }))

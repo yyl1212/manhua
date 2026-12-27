@@ -124,6 +124,8 @@ async function check() {
     await dialog
       .getByLabel('外观与特征')
       .fill('白色方头的履带机器人，黑色面板，两只发亮的蓝色眼睛，一根橙色天线。')
+    await inside('侧面').click()
+    assert.equal(await inside('侧面').getAttribute('aria-pressed'), 'true')
     await generate(/生成角色图/)
     await dialog.getByAltText('候选预览').waitFor()
     await snap('portrait')

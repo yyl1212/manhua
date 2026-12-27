@@ -133,6 +133,8 @@ export function saveSettings(id: string, value: unknown) {
       check(spec, '设定与当前画格不匹配')
       if (row.spec.speakers?.every((id) => !id || spec.characterRefs.includes(id)))
         spec.speakers = row.spec.speakers
+      const panel = ch.panels.find((p) => p.id === spec.panelId)!
+      if (panel.frame) panel.frame.ratio = spec.ratio
       row.spec = spec
     }
     await saveWorld(db, ch, { ...world, previous: text(raw.previous, 2000), specs, library: [] })

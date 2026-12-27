@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth-http'
 import { getPublished, listPublished } from '@/lib/comics'
+import { comicPages } from '@/lib/layout'
 import Reader from './Reader'
 
 export default async function ReadPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,7 @@ export default async function ReadPage({ params }: { params: Promise<{ id: strin
   const previous = others.filter((item) => item.number < chapter.number).at(-1)
   const next = others.find((item) => item.number > chapter.number)
 
+  const count = comicPages(chapter.panels).length
   return (
     <Reader
       key={chapter.publicationId}
@@ -25,7 +27,8 @@ export default async function ReadPage({ params }: { params: Promise<{ id: strin
       publicationId={chapter.publicationId}
       title={chapter.title}
       workTitle={chapter.workTitle}
-      count={chapter.panels.length}
+      count={count}
+      unit={count === chapter.panels.length ? '格' : '页'}
       number={serial ? chapter.number : undefined}
       previousId={previous?.id}
       nextId={next?.id}

@@ -1,4 +1,11 @@
-export type Panel = { id: string; description: string; dialogue: string; image: string | null }
+import type { PanelFrame } from './layout'
+export type Panel = {
+  id: string
+  description: string
+  dialogue: string
+  image: string | null
+  frame?: PanelFrame
+}
 export type Chapter = {
   id: string
   title: string

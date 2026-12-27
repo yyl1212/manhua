@@ -1,31 +1,36 @@
 import sharp from 'sharp'
 import { strToU8, zipSync } from 'fflate'
 import { readImage } from './images'
+import { comicPages } from './layout'
 import type { Chapter, Panel } from './types'
 
 function escapeText(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
-async function compress(input: Buffer) {
+async function compress(input: sharp.Sharp) {
+  // 常规画页直接输出，尤其长对白时避免先编码、再解码一张整页 PNG。
+  for (const quality of [88, 78, 68]) {
+    const out = await input.jpeg({ quality }).toBuffer()
+    if (out.length <= 900_000) return out
+  }
+  // Sharp 的缩放在叠图之前执行，需要等合成完成后再缩放整页。
+  const composed = await input.png().toBuffer()
   // 保留中文笔画的清晰度。复杂画稿先降低 JPEG 质量，再等比缩小。
   for (const [width, quality] of [
-    [1080, 88],
-    [1080, 78],
-    [1080, 68],
     [960, 68],
     [840, 68],
     [720, 62],
     [540, 60],
   ]) {
-    const out = await sharp(input).resize({ width, withoutEnlargement: true }).jpeg({ quality }).toBuffer()
+    const out = await sharp(composed).resize({ width }).jpeg({ quality }).toBuffer()
     if (out.length <= 900_000) return out
   }
   throw Error('请缩小画面后再导出')
 }
 
-function bubble(labelWidth: number, labelHeight: number) {
-  const width = Math.max(240, labelWidth + 104)
-  const height = labelHeight + 64
+function bubble(labelWidth: number, labelHeight: number, narrow: boolean) {
+  const width = Math.max(narrow ? 144 : 240, labelWidth + (narrow ? 60 : 104))
+  const height = labelHeight + (narrow ? 40 : 64)
   const x = Math.round(width * 0.3)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + 8}" height="${height + 32}">
     <g fill="#fff" stroke="#20262c" stroke-width="5" stroke-linejoin="round">
@@ -36,52 +41,87 @@ function bubble(labelWidth: number, labelHeight: number) {
   return { input: Buffer.from(svg), width: width + 8, height: height + 32 }
 }
 
-/** 用同一渲染器生成阅读图和素材包。对白排在图下，避免盖住画稿。 */
-export async function renderPanel(panel: Panel): Promise<Buffer> {
+const pageWidth = 1080
+const gutter = 20
+
+/** 新稿以分镜确定的画幅为准。原画比例不同时留白，旧稿保留原图比例。 */
+async function panelLayers(panel: Panel, width: number, left: number, top: number) {
   if (!panel.image) throw Error('缺少画面')
   const raw = await readImage(panel.image)
-  const { data, info } = await sharp(raw)
-    .resize(1080, 2160, { fit: 'inside' })
-    .png()
-    .toBuffer({ resolveWithObject: true })
+  const art = sharp(raw)
+  if (panel.frame) {
+    const [w, h] = panel.frame.ratio.split(':').map(Number)
+    const border = 3
+    art
+      .resize(width - 2 * border, Math.round((width * h) / w) - 2 * border, {
+        fit: 'contain',
+        background: '#fff',
+      })
+      .extend({ top: border, bottom: border, left: border, right: border, background: '#20262c' })
+  } else {
+    art.resize(width, 2160, { fit: 'inside' })
+  }
+  const { data, info } = await art.png().toBuffer({ resolveWithObject: true })
+  const center = (size: number) => left + Math.floor((width - size) / 2)
   const text = panel.dialogue.trim().replace(/\r\n?/g, '\n')
-  const layers: sharp.OverlayOptions[] = [
-    { input: data, top: 0, left: Math.floor((1080 - info.width) / 2) },
-  ]
+  const layers: sharp.OverlayOptions[] = [{ input: data, top, left: center(info.width) }]
   let height = info.height
   // 复制的文案有时只含空格和零宽格式符，排版引擎无法为它们单独生成图层。
   if (/[^\s\p{Cf}\p{Cc}]/u.test(text)) {
+    const narrow = width <= pageWidth / 2
+    const labelWidth = narrow ? width - 100 : 864
     const label = await sharp({
       text: {
-        text: escapeText(text),
-        font: 'sans bold 46',
+        text: escapeText(text.replace(/\t+/g, '　')),
+        font: narrow ? 'sans bold 40' : 'sans bold 46',
         rgba: true,
-        width: 864,
+        width: labelWidth,
         wrap: 'word-char',
         align: 'center',
-        spacing: 14,
+        spacing: narrow ? 8 : 14,
       },
     })
+      // 不可拆分的长字符簇仍可能超出 Pango 给定的换行宽度。
+      .resize({ width: labelWidth, withoutEnlargement: true })
       .png()
       .toBuffer({ resolveWithObject: true })
-    const frame = bubble(label.info.width, label.info.height)
-    const top = info.height + 18
-    layers.push({ input: frame.input, top, left: Math.floor((1080 - frame.width) / 2) })
-    layers.push({ input: label.data, top: top + 60, left: Math.floor((1080 - label.info.width) / 2) })
-    height = top + frame.height + 36
+    const frame = bubble(label.info.width, label.info.height, narrow)
+    const offset = info.height + (narrow ? 8 : 18)
+    layers.push({ input: frame.input, top: top + offset, left: center(frame.width) })
+    layers.push({ input: label.data, top: top + offset + (narrow ? 48 : 60), left: center(label.info.width) })
+    height = offset + frame.height + (panel.frame ? 0 : 36)
   }
-  const png = await sharp({ create: { width: 1080, height, channels: 3, background: '#fff' } })
-    .composite(layers)
-    .png()
-    .toBuffer()
-  return compress(png)
+  return { layers, height }
+}
+
+/** 每行以含对白的最高一格定高，整页只做一次有损编码。 */
+export async function renderPage(rows: Panel[][]): Promise<Buffer> {
+  const margin = rows[0][0].frame ? gutter : 0
+  const layers: sharp.OverlayOptions[] = []
+  let height = margin
+  for (const row of rows) {
+    const width = (pageWidth - 2 * margin - (row.length - 1) * gutter) / row.length
+    let tallest = 0
+    for (const [index, panel] of row.entries()) {
+      const cell = await panelLayers(panel, width, margin + index * (width + gutter), height)
+      layers.push(...cell.layers)
+      tallest = Math.max(tallest, cell.height)
+    }
+    height += tallest + margin
+  }
+  const page = sharp({ create: { width: pageWidth, height, channels: 3, background: '#fff' } })
+  return compress(page.composite(layers))
+}
+
+export function renderPanel(panel: Panel) {
+  return renderPage([[panel]])
 }
 
 export async function buildArchive(chapter: Chapter, loadPage?: (index: number) => Promise<Buffer>) {
   const files: Record<string, Uint8Array> = {}
   const pages: { file: string; width: number; height: number }[] = []
-  for (const [index, panel] of chapter.panels.entries()) {
-    const image = loadPage ? await loadPage(index) : await renderPanel(panel)
+  for (const [index, rows] of comicPages(chapter.panels).entries()) {
+    const image = loadPage ? await loadPage(index) : await renderPage(rows)
     const file = String(pages.length + 1).padStart(3, '0') + '.jpg'
     const { width, height } = await sharp(image).metadata()
     pages.push({ file, width, height })
@@ -89,17 +129,18 @@ export async function buildArchive(chapter: Chapter, loadPage?: (index: number) 
   }
   const cover = loadPage ? files['001.jpg'] : await readImage(chapter.panels[0].image!)
   files['cover.jpg'] = await compress(
-    await sharp(cover)
-      .resize(1080, 608, { fit: 'cover', position: loadPage ? 'north' : 'centre' })
-      .png()
-      .toBuffer(),
+    sharp(cover).resize(1080, 608, { fit: 'cover', position: loadPage ? 'north' : 'centre' }),
   )
   const title =
     chapter.mode === 'serial' && chapter.workTitle !== chapter.title
       ? chapter.workTitle + ' · ' + chapter.title
       : chapter.title
   const intro = '《' + title + '》'
-  files['标题与摘要.txt'] = strToU8(title + '\n\n' + intro + '，共 ' + pages.length + ' 格。')
+  const count =
+    chapter.panels.length +
+    ' 格' +
+    (chapter.panels.length === pages.length ? '' : '，' + pages.length + ' 页')
+  files['标题与摘要.txt'] = strToU8(title + '\n\n' + intro + '，共 ' + count + '。')
   files['正文.txt'] = strToU8(intro + '\n\n' + pages.map((p) => '[插入 ' + p.file + ']').join('\n'))
   files['上传说明.txt'] = strToU8(
     '封面选择 cover.jpg。按编号上传正文图片，预览后手动发布。请勿附上私有书架链接。',

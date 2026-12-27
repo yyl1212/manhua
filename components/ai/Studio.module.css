@@ -474,3 +474,118 @@
 .crop .row {
   justify-content: flex-end;
 }
+.shell .row select.lead {
+  max-width: min(100%, 240px);
+}
+.planner,
+.sizing,
+.seed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.layouts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.seed,
+.sizing,
+.stack > .pages {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f6f5f0;
+}
+.sizing {
+  align-items: center;
+  column-gap: 18px;
+}
+.pages {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px;
+}
+.pages figure {
+  flex: 0 0 106px;
+  text-align: center;
+  font-size: 12px;
+  color: #586575;
+}
+.pages figure:first-child {
+  margin-left: auto;
+}
+.pages figure:last-child {
+  margin-right: auto;
+}
+.paper {
+  display: grid;
+  gap: 3px;
+  background: white;
+  margin-bottom: 4px;
+  padding: 5px;
+  box-shadow: 0 1px 4px #1e242916;
+}
+.paper > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  align-items: start;
+}
+.cell {
+  width: 100%;
+  position: relative;
+  border: 1px solid #536475;
+  background: #eaf0f4;
+  display: grid;
+  place-items: center;
+}
+.cell img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  inset: 0;
+}
+.cell b,
+.ratios span {
+  position: relative;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #38485a;
+}
+.cell img + b {
+  color: white;
+  background: #172536db;
+  border-radius: 50%;
+  width: 20px;
+  line-height: 20px;
+}
+.ratios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 8px;
+}
+.ratios label {
+  grid-template-columns: 20px minmax(0, 1fr);
+  text-align: center;
+  align-items: center;
+}
+.ratios select {
+  height: 36px;
+  background-color: white;
+  padding: 5px 8px;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 621px) {
+  .sizing[data-single='true'] {
+    grid-template-columns: 118px minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .layouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

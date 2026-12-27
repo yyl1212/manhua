@@ -1,3 +1,4 @@
+import { layoutNames } from '../../layout'
 import { AiFailure, ratios, type StoryInput, type Proposal, type Ratio } from '../types'
 
 const guidance = {
@@ -23,6 +24,13 @@ export function storyboardRequest(input: StoryInput, model: string, context: num
   }
   const characters = cast(input.characters, 'c')
   const scenes = cast(input.scenes, 's')
+  const lead = input.lead && characters[input.characters.findIndex((c) => c.id === input.lead)]?.id
+  const plan = input.frames?.map((f, i) => ({
+    panel: i + 1,
+    layout: layoutNames[f.layout],
+    ratio: f.ratio,
+    newPage: f.start,
+  }))
   const text = { type: 'string' }
   const character = characters.length ? { ...text, enum: characters.map((c) => c.id) } : text
   const nullable = (rows: typeof scenes) =>
@@ -49,7 +57,18 @@ export function storyboardRequest(input: StoryInput, model: string, context: num
         '必须恰好生成 ' +
           count +
           ' 格，每格一个可画的无字动作。shot 写景别、视角。action 明确人物站位、动作主体和道具归属。continuity 记录角色与物品变化。每项尽量不超过 60 字。',
-        '不要增添人物、道具或事件。只在 dialogue 中写必要台词，每格合计不超过 256 字。发言人必须在该格出镜。按构图选择画幅。',
+        '不要增添人物、道具或事件。只在 dialogue 中写必要台词，每格合计不超过 256 字。发言人必须在该格出镜。',
+        plan
+          ? 'plan 指定了每格的固定画幅和分页。按顺序逐格照抄 ratio，横幅安排横向运动或环境，竖幅突出主体，方格保持焦点明确。'
+          : '按构图选择画幅。',
+        lead
+          ? '每格必须清楚画出同一个主角 ' +
+            lead +
+            '，在每格 characterRefs 的第一位填写 ' +
+            lead +
+            '。用给定姓名和造型，不能换装、改色或重复画出主角。'
+          : '',
+        '连续镜头保持相貌、服饰、场景光线和道具数量不变，除非故事要求变化。用不同动作推进剧情，不重复画面。',
         '每格至多两位出镜角色，场面复杂时拆成不同镜头。',
         characters.length
           ? 'characterRefs 只列本格出镜角色代号，speakerRef 用出镜代号或 null。'
@@ -61,7 +80,7 @@ export function storyboardRequest(input: StoryInput, model: string, context: num
     },
     {
       role: 'user',
-      content: JSON.stringify({ template, topics, previous, style, characters, scenes, story }),
+      content: JSON.stringify({ template, topics, previous, style, characters, scenes, lead, plan, story }),
     },
   ]
   // 无匹配的本地分词器时以 UTF-8 字节数保守预算，给对话模板预留空间，绝不截断故事。
@@ -139,6 +158,12 @@ export function parseProposal(raw: string, input: StoryInput): Proposal {
       (key: unknown) => (typeof key === 'string' && actors.get(key)) || invalid(prefix + '角色'),
     )
     if (new Set(characterRefs).size !== characterRefs.length) invalid(prefix + '重复角色')
+    if (input.lead) {
+      const pos = characterRefs.indexOf(input.lead)
+      if (pos < 0) invalid(prefix + '主角出镜')
+      characterRefs.splice(pos, 1)
+      characterRefs.unshift(input.lead)
+    }
     const sceneRef =
       p.sceneRef === null
         ? null
@@ -155,11 +180,13 @@ export function parseProposal(raw: string, input: StoryInput): Proposal {
     })
     if (dialogue.map((d) => d.text).join('\n').length > 256) invalid(prefix + '对白总长度')
     if (!ratios.includes(p.ratio as Ratio)) invalid(prefix + '比例')
+    const frame = input.frames?.[i]
     return {
       characterRefs,
       sceneRef,
       dialogue,
-      ratio: p.ratio as Ratio,
+      ...(frame ? { frame } : {}),
+      ratio: frame?.ratio ?? (p.ratio as Ratio),
       action: text(p.action, 1000, prefix + '画面描述'),
       shot: text(p.shot, 120, prefix + '镜头'),
       continuity: text(p.continuity, 300, prefix + '连续性', true),

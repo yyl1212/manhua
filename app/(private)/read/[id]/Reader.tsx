@@ -1,21 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowUp,
-  BookMarked,
-  Bookmark,
-  ChevronLeft,
-  ChevronRight,
-  PencilLine,
-} from 'lucide-react'
+import { ArrowLeft, ArrowUp, BookMarked, Bookmark, ChevronLeft, ChevronRight, PencilLine } from 'lucide-react'
 import css from './Reader.module.css'
 
 type ReaderProps = {
   chapterId: string
   publicationId: string
   count: number
+  unit: '格' | '页'
   title: string
   workTitle: string
   number?: number
@@ -31,6 +24,7 @@ export default function Reader({
   title,
   workTitle,
   count,
+  unit,
   number,
   previousId,
   nextId,
@@ -113,14 +107,14 @@ export default function Reader({
             }
           >
             <Bookmark />
-            继续阅读 · 第 {resume} 格
+            继续阅读 · 第 {resume} {unit}
           </button>
         )}
       </div>
 
       <nav className={css.toolbar} aria-label="阅读工具">
         <span className={css.position}>
-          <BookMarked /> 第 {current} 格 <span>/ {count}</span>
+          <BookMarked /> 第 {current} {unit} <span>/ {count}</span>
         </span>
         <div className={css.widths} role="group" aria-label="阅读宽度">
           {Object.entries(widths).map(([name, value]) => (
@@ -141,7 +135,7 @@ export default function Reader({
           <img
             key={i}
             src={'/media/' + publicationId + '/' + (i + 1)}
-            alt={`第 ${i + 1} 格`}
+            alt={`第 ${i + 1} ${unit}`}
             width={1080}
             height={810}
             loading={i < 2 ? 'eager' : 'lazy'}

@@ -59,6 +59,34 @@ async function check() {
     assert.ok(unzipSync(await zip.body())['006.jpg'])
     await page.setViewportSize({ width: 390, height: 844 })
     await snap('read-mobile')
+    await page.goto('/studio/episodes/' + id)
+    const layout = page.getByLabel('本话版式', { exact: true })
+    assert.equal(await layout.inputValue(), '')
+    for (const [value, count, ratio] of [
+      ['strip', 6, '4:3'],
+      ['duo', 3, '3:4'],
+      ['grid', 2, '1:1'],
+      ['cinema', 2, '2:1'],
+    ] as const) {
+      page.once('dialog', (d) => d.accept())
+      await layout.selectOption(value)
+      assert.equal(await page.getByLabel('本格画幅', { exact: true }).inputValue(), ratio)
+      await page.getByRole('button', { name: '预览', exact: true }).click()
+      const preview = page.getByRole('dialog')
+      await preview.locator('figure').first().waitFor()
+      assert.equal(await preview.locator('section').count(), count)
+      assert.equal(await preview.locator('figure').count(), 6)
+      assert.ok(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      if (value === 'cinema') await snap('cinema-preview')
+      await page.getByRole('button', { name: '关闭预览' }).click()
+    }
+    await page.getByLabel('本格画幅', { exact: true }).selectOption('3:2')
+    await page.getByRole('button', { name: '保存草稿' }).click()
+    await page.getByText('已保存', { exact: true }).first().waitFor()
+    await page.reload()
+    assert.equal(await layout.inputValue(), 'cinema')
+    assert.equal(await page.getByLabel('本格画幅', { exact: true }).inputValue(), '3:2')
+    assert.ok(unzipSync(await (await guest.get(url)).body())['006.jpg'])
     await page.setViewportSize({ width: 1440, height: 940 })
     await page.goto('/studio')
     await page.getByRole('button', { name: '新建作品', exact: true }).first().click()

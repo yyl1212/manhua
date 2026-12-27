@@ -291,3 +291,29 @@ test('作画仅在本机后端标记及成功退出同时成立时交付', async
     else await assert.rejects(closed, { code: 'DRAW_FAILED' })
   }
 })
+
+test('指定主角和版式后，每格按计划构图，首位角色固定，站内 ID 不进提示词', async () => {
+  const { makeFrames } = await import('../lib/layout')
+  const { storyboardRequest } = await import('../lib/ai/providers/storyboard')
+  const frames = makeFrames('cinema', 4)
+  const input = { ...story, count: 4, frames, lead: 'private-b' }
+  const req = storyboardRequest(input, 'local', 32768)
+  const messages = JSON.stringify(req.messages)
+  assert.ok(!messages.includes('private-'))
+  assert.ok(messages.includes('c2') && messages.includes('2:1') && messages.includes('3:4'))
+  const raw = JSON.stringify({
+    schemaVersion: 1,
+    panels: frames.map(() => ({ ...panel, characterRefs: ['c1', 'c2'] })),
+  })
+  const result = parseProposal(raw, input)
+  assert.deepEqual(
+    result.panels.map((p) => p.frame),
+    frames,
+  )
+  assert.deepEqual(
+    result.panels.map((p) => p.ratio),
+    frames.map((f) => f.ratio),
+  )
+  for (const p of result.panels) assert.deepEqual(p.characterRefs, ['private-b', 'private-a'])
+  assert.throws(() => parseProposal(JSON.stringify(proposal), { ...story, lead: 'private-b' }), /主角/)
+})

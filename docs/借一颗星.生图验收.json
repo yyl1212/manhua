@@ -1,0 +1,93 @@
+{
+  "1": {
+    "width": 1152,
+    "height": 768,
+    "seed": 846701,
+    "refs": 0,
+    "prompt": "An exquisitely drawn storybook comic panel in gouache on grainy watercolor paper. A solitary tiny white delivery robot seen in three quarter profile in the left foreground on a wet street. Box head with a black glass face and two round glowing cyan eyes, single orange ball antenna, tiny tank treads, segmented gray arms. The robot stretches one arm high into the pouring rain, holding up a single glowing amber five-point glass star. In the distance a great domed planetarium with gold lights seen through the huge windows, stormy indigo sky. Low angle, wide shot. Warm ochre, cobalt and navy rim lighting, expressive ink contours, fine brush strokes, visible paper texture and gold reflections in puddles. Full bleed wordless illustration."
+  },
+  "2": {
+    "width": 1024,
+    "height": 768,
+    "seed": 965202,
+    "refs": 2,
+    "prompt": "New scene. Interior view looking outward through an open doorway into the blue rain. At the LEFT the planetarium keeper from the first reference leans down in profile from the warm entrance. Her ear-length black bob is completely uncovered. She wears black round spectacles, a midnight blue sweater, and a mustard yellow raincoat with her hood resting flat on her shoulders. Her eyes meet the eyes of the little white tracked robot at the RIGHT, under a porch. The knee-high robot from the second reference looks up at her. There is ONE tiny orange ball antenna on the top of its head. It balances a single amber glass five-pointed star in one outstretched silver hand. Bright warm light from the star reflects in the robot's black face screen and two turquoise eyes. Nighttime rain beyond them. Tightly framed, from the height of the robot. A single cinematic comic panel, finely inked dark indigo contours and soft luminous gouache washes on textured paper, warm ochre against deep cobalt blue, enchanting hand-drawn detail. One illustration, no typography, no speech bubbles or panels."
+  },
+  "3": {
+    "width": 1024,
+    "height": 768,
+    "seed": 846703,
+    "refs": 2,
+    "prompt": "Paint a new close-up in the rain. Over the left shoulder of the same crouching black bob-haired woman in the yellow raincoat from image one. Her back is to the viewer at the very left. The tiny white square robot from image two fills the center facing us, two luminous turquoise eyes, orange ball antenna. It hugs one small glowing amber glass five-point star tightly against its chest with its right hand. With its OTHER arm it points diagonally UP toward an opening in the dark blue storm clouds with a single outstretched index finger. Distinct point gesture, one star, two arms. Low angle, indigo storm sky and fine silver rain as background. A single cinematic comic panel, finely inked dark indigo contours and soft luminous gouache washes on textured paper, warm ochre against deep cobalt blue, enchanting hand-drawn detail. One illustration, no typography, no speech bubbles or panels."
+  },
+  "4": {
+    "width": 1152,
+    "height": 768,
+    "seed": 965204,
+    "refs": 2,
+    "prompt": "New scene. From behind, we see two friends entering an unlit cavernous planetarium auditorium. On the left the woman from reference one walks down the aisle ahead, in a mustard raincoat with the hood resting on her back, black bob, dark blue pants, pointing into the darkness. Two steps BEHIND HER at the far right, the tiny robot from reference two with a single orange antenna follows on its treads. The robot is very small and holds the only glowing glass star in its right mechanical hand, on the right of its body away from the woman. Golden light falls from the open door behind the viewer, stretching long shadows onto the blue carpet. Rows of empty chairs. The dark silhouette of an old brass cylindrical planetarium projector on its pedestal in the far distance. Everything is dark indigo except the warm path of light on the floor and glowing amber glass in the robot's hand. A single cinematic comic panel, finely inked dark indigo contours and soft luminous gouache washes on textured paper, warm ochre against deep cobalt blue, enchanting hand-drawn detail. One illustration, no typography, no speech bubbles or panels."
+  },
+  "5": {
+    "width": 1280,
+    "height": 640,
+    "seed": 965205,
+    "refs": 1,
+    "prompt": "Tightly framed macro closeup. A mustard-yellow coat sleeve enters from the left. A delicate adult human hand slides one glowing amber five-pointed glass star into a matching dark recessed slot on the side of an ornate brass projector. The thick gold plate around the star has delicate concentric rings and tiny round screw heads. The star fits precisely into its depression like a puzzle piece; the glass is almost flush with the metal. Only ONE five-pointed star in the entire drawing, centered. Golden light leaks through the narrow seam between the round brass mechanism and the glowing star. The hand is carefully pressing the star with the index finger. Indigo background. A single cinematic comic panel, finely inked dark indigo contours and soft luminous gouache washes on textured paper, warm ochre against deep cobalt blue, enchanting hand-drawn detail. One illustration, no typography, no speech bubbles or panels."
+  },
+  "6": {
+    "width": 768,
+    "height": 1024,
+    "seed": 846706,
+    "refs": 2,
+    "prompt": "Create an entirely new vertical wide shot INSIDE a vast planetarium. Seen from behind at the very bottom, the same young woman with black bobbed hair in her long mustard raincoat, dark trousers from picture one and the little white tracked robot from picture two side by side. Both have their backs to the viewer, gazing up in awe. The tiny robot's head comes to her knees. Its two short silver arms hang relaxed straight down with empty hands. One small orange antenna. Above them a breathtaking, luminous spiral Milky Way of thousands of pinpricks of golden light across the midnight blue domed ceiling. Arching curved lines of dome ribs trace the sky. A brass projection machine casts a golden beam from the floor across rows of empty dark seats. Perfectly dry serene interior, expansive star field fills the upper three quarters. A single cinematic comic panel, finely inked dark indigo contours and soft luminous gouache washes on textured paper, warm ochre against deep cobalt blue, enchanting hand-drawn detail. One illustration, no typography, no speech bubbles or panels."
+  },
+  "cast": {
+    "width": 768,
+    "height": 768,
+    "seed": 846702,
+    "refs": 0,
+    "prompt": "A single character portrait, young adult woman planetarium keeper in a three quarter view from the hips up. Black bob haircut cut exactly at the ears, small black round wire glasses, pensive gentle dark brown eyes, a mustard yellow buttoned raincoat with hood down over a midnight blue sweater, the collar has two tiny brass snaps. Her head is tilted with a kind thoughtful smile. A pale muted blue plain background. Entire head and shoulders inside the frame. Fine dark indigo outlines, expressive hand inked graphic novel illustration, subtle watercolor blooms, dry brush gouache on ivory cold press paper, dramatic rim light. Wordless single subject, clean silhouette."
+  },
+  "robot": {
+    "width": 768,
+    "height": 768,
+    "seed": 978412,
+    "refs": 0,
+    "prompt": "A precise character concept illustration on pale blue paper. One miniature white delivery robot on low black caterpillar treads, shown in full from a three-quarter angle. Square white box head, flat black glass screen face with two round cyan glowing eyes. A single thin antenna with an orange ball on top of its head. White box torso and two slim segmented metal robot arms with small empty silver grippers, relaxed, hanging down at its sides. Cute and expressive. Fine deep blue ink outlines, delicate watercolor blooms, dry brush gouache on ivory cold press paper, graphic novel, luminous highlights, plain background. Wordless."
+  },
+  "door": {
+    "width": 1152,
+    "height": 768,
+    "seed": 965201,
+    "refs": 1,
+    "prompt": "On a wet street on a rainy night, the tiny robot in the reference stands alone outside a distant domed planetarium. A single luminous amber five-point glass star rests in the robot's outstretched metal hand far above its eyes. The other arm hangs down. Low-angle wide shot, dark cobalt storm clouds. Orange light from the far windows shimmers in the puddles. A wordless graphic novel illustration in luminous gouache and indigo ink with watercolor paper texture."
+  },
+  "dome": {
+    "width": 768,
+    "height": 1024,
+    "seed": 965206,
+    "refs": 2,
+    "prompt": "A new distant wide shot of the dark interior of a planetarium auditorium. Seen from behind at the bottom left stands one woman with a short black bob, long mustard raincoat and dark trousers. At her feet on the right is a tiny white box robot with black caterpillar tracks, one orange ball antenna, its two silver arms lowered at its sides. We see only their backs. They look up at a breathtaking spiral of golden stars filling the indigo dome overhead. A vintage brass projector casts light upwards between the empty rows of seats. A single wordless illustration, fine indigo lines and soft luminous gouache washes on textured paper, warm ochre and deep cobalt blue."
+  },
+  "palm": {
+    "width": 1024,
+    "height": 768,
+    "seed": 846703,
+    "refs": 1,
+    "prompt": "Keep this composition of the yellow-coated woman, her black bob, the white robot with cyan eyes and a glass star against its chest, and the stormy sky. Change only the raised hand at the upper right. Its raised arm now ends in a gently open upturned palm with all fingers spread slightly apart, catching raindrops. The open hand is relaxed, palm cupped towards the sky. Preserve the other arm holding the amber star and the original gouache and ink technique."
+  },
+  "lift": {
+    "width": 1152,
+    "height": 768,
+    "seed": 846701,
+    "refs": 1,
+    "prompt": "An exquisitely drawn storybook comic panel in gouache on grainy watercolor paper. A solitary tiny white delivery robot seen in three quarter profile in the left foreground on a wet street. Box head with a black glass face and two round glowing cyan eyes, single orange ball antenna, tiny tank treads, segmented gray arms. The robot stretches one arm high into the pouring rain, holding up a single glowing amber five-point glass star. In the distance a great domed planetarium with gold lights seen through the huge windows, stormy indigo sky. Low angle, wide shot. Warm ochre, cobalt and navy rim lighting, expressive ink contours, fine brush strokes, visible paper texture and gold reflections in puddles. Full bleed wordless illustration."
+  },
+  "point": {
+    "width": 1024,
+    "height": 768,
+    "seed": 965203,
+    "refs": 1,
+    "prompt": "Close-up on the little white tracked robot, facing the viewer in the rain. It is pointing up at the sky with its long left arm raised diagonally toward the top right corner, one silver index finger pointing. Its right hand holds a small golden glass star close to its chest on the left of the frame. Expressive cyan eyes. Just the silhouette of a shoulder in a yellow raincoat and a lock of black hair at the far left edge. Blue storm clouds, rain streaks. Watercolor and dark indigo ink comic panel, wordless."
+  }
+}

@@ -90,7 +90,7 @@ export function CastReviewOption({ cast, disabled }: { cast: CastOption; disable
       </label>
       <small id={hint}>
         {cast.checkCast
-          ? '本机 LM Studio 比对定稿和新图的缩略图。角色重复或混用时，每格最多重画一次。视觉模型不可用时跳过。'
+          ? '本机 LM Studio 结合分镜比对定稿和新图的缩略图，核对角色局部特征、表情、动作和道具。明显不符时每格最多重画一次，视觉模型不可用时跳过。'
           : '自动绘制会精简提示词。勾选后可用本机视觉模型检查角色。'}
       </small>
     </div>

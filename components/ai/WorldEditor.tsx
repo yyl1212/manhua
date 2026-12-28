@@ -230,11 +230,14 @@ export default function WorldEditor({
         <textarea
           rows={2}
           maxLength={500}
-          placeholder="例如，靛蓝与暖黄的纸本水粉。全话只有一颗琥珀色玻璃星。"
+          placeholder="例如，靛蓝与暖黄的纸本水粉，深蓝色轮廓线。"
           value={settings.style}
           onChange={(e) => change({ ...settings, style: e.target.value })}
         />
       </label>
+      <small>
+        在每格的「连续性」里写明道具数量、位置和归属，例如两只茶杯，小满和小星各一只。切换场景时以「换景至」开头。
+      </small>
       <div className={css.row}>
         <h3>角色 · {characters.length} / 12</h3>
         <button className={css.light} disabled={characters.length >= 12} onClick={() => add('characters')}>

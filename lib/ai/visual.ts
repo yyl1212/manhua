@@ -1,12 +1,13 @@
 import { createHash, randomInt } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { readImage } from '../images'
-import type { Chapter } from '../types'
+import type { Chapter, Panel } from '../types'
 import { isManga } from '../layout'
 import {
   AiFailure,
   type JobRequest,
   type JobSnapshot,
+  type PanelSpec,
   type Profile,
   type Ratio,
   type StoryInput,
@@ -63,7 +64,31 @@ function subjectGuide(actors: Profile[], mono: boolean) {
   )
 }
 
-// 生成与采纳共用同一个输入构造器。顺序、对白与普通换图不参与画面匹配。
+// readSpecs 与画格同序。只继承连续的已确认文字，换景首格属于新场景。
+export function sceneHistory(panels: Panel[], specs: PanelSpec[], target: PanelSpec) {
+  const start = panels.findIndex((p) => p.id === target.panelId)
+  const prior: string[] = []
+  const cut = /^\s*换景\s*(?:至|到|[：:])/u
+  for (let i = start - 1; i >= 0 && prior.length < 4; i--) {
+    if (cut.test(specs[i + 1].continuity) || cut.test(panels[i + 1].description)) break
+    const panel = panels[i]
+    const spec = specs[i]
+    if (
+      spec.needsReview ||
+      !panel.description.trim() ||
+      spec.sceneRef !== target.sceneRef ||
+      (!target.sceneRef && !spec.characterRefs.some((id) => target.characterRefs.includes(id)))
+    )
+      break
+    // 每格最多 240 字，长动作也要给道具状态留出空间。按码点切分，避免截断代理对。
+    const state = Array.from(spec.continuity.trim())
+    const action = Array.from(panel.description.trim()).slice(0, Math.max(120, 239 - state.length))
+    prior.push([action.join(''), state.slice(0, 239 - action.length).join('')].filter(Boolean).join('\n'))
+  }
+  return prior.reverse()
+}
+
+// 生成与采纳共用同一个输入构造器。对白与普通换图不参与画面匹配。
 export async function snapshot(
   db: PoolClient,
   ch: Chapter,
@@ -191,10 +216,11 @@ export async function snapshot(
     const actors = spec.characterRefs.map((id) => s.characters.find((p) => p.id === id)!)
     const { speakers, ...visualSpec } = spec
     targetState = { spec: visualSpec, scene, actors, description: panel.description }
-    // 只派生本格可见的文字，原输入和摘要保持不变，以便复核旧候选和合并重复任务。
+    // 保留原视觉摘要，继续与手动任务去重。新版自动绘制的前格输入另行复核。
     if (req.autoDraw && actors.length && actors.every((a) => a.image)) {
       compact = {
-        version: 1,
+        version: 2,
+        prior: sceneHistory(ch.panels, s.specs, spec),
         checkCast: req.autoDraw.checkCast,
         actors: actors.map(({ name, description }) => ({ name, description })),
         action: panel.description,

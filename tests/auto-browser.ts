@@ -112,7 +112,10 @@ async function check() {
     await fillCheck.check()
     await button('AI 分镜').click()
     assert.equal(await storyCheck.isChecked(), true)
+    await dialog.getByText(/局部特征.*表情.*动作.*道具.*每格最多重画一次/).waitFor()
     await storyCheck.uncheck()
+    await dialog.getByRole('button', { name: '角色与画风', exact: true }).click()
+    await dialog.getByText(/连续性.*道具数量.*归属/).waitFor()
     await dialog.getByRole('button', { name: '返回编辑' }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await fillCheck.isChecked(), false)
@@ -212,7 +215,14 @@ async function check() {
       assert.ok(!('rendered' in job) && !('prompt' in job))
       assert.equal(job.seed, expected, '画格种子必须由同一份角色设定、画风和定稿图片计算')
       const bytes = await keep(job, panel.image, 'panel-' + (i + 1) + '.jpg', imageSizes[ratio])
-      images.push({ ...bytes, description: panel.description, dialogue: panel.dialogue, shot: spec?.shot })
+      images.push({
+        ...bytes,
+        description: panel.description,
+        dialogue: panel.dialogue,
+        shot: spec?.shot,
+        castCheck: job.castCheck,
+        castIssue: job.castIssue,
+      })
     }
     assert.equal(new Set([reference, ...images].map((s) => s.sha256)).size, 5)
     await writeFile(
@@ -230,7 +240,18 @@ async function check() {
       ),
     )
     await page.getByRole('button', { name: /^任务记录/ }).click()
-    await dialog.getByText(/角色复核通过|复核后已重画|角色可能不一致|跳过了角色复核/).nth(3).waitFor()
+    await dialog
+      .getByText(/角色复核通过|复核后已重画|画面可能不一致|复核未得出结论/)
+      .nth(3)
+      .waitFor()
+    for (const [i, { castCheck, castIssue }] of images.entries()) {
+      if (castCheck !== 'replaced' && castCheck !== 'flagged') continue
+      assert.ok(castIssue, '重画或保留首图时应记录复核原因')
+      const row = dialog.getByRole('article').filter({ hasText: `第 ${i + 1} 格` })
+      const text = await row.innerText()
+      assert.match(text, /重复|缺失|混用|变形|局部特征|表情|动作|道具/)
+      assert.match(text, castCheck === 'replaced' ? /复核后已重画/ : /请人工核对.*保留首图/s)
+    }
     await snap('reviews')
     await dialog.getByRole('button', { name: '返回编辑' }).click()
     await dialog.waitFor({ state: 'hidden' })

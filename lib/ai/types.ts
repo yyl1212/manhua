@@ -65,7 +65,8 @@ export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled'
 export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const
 export type PortraitView = keyof typeof portraitViews
 export type CompactInput = {
-  version: 1
+  version: 1 | 2
+  prior?: string[]
   checkCast: boolean
   actors: Pick<Profile, 'name' | 'description'>[]
   action: string
@@ -77,10 +78,13 @@ export type CompactInput = {
   mono: boolean
   spread: boolean
 }
+export type CastIssue =
+  'duplicate' | 'missing' | 'mixed' | 'deformed' | 'appearance' | 'expression' | 'action' | 'props'
 export type RenderInfo = {
   prompt: string
   source: 'model' | 'local'
   castCheck?: 'ok' | 'replaced' | 'flagged' | 'skipped'
+  castIssue?: CastIssue
 }
 export type JobRequest = {
   // 仅供队列内部使用，手动请求不接受此字段。
@@ -103,6 +107,7 @@ export type JobRequest = {
   reference?: string | null
 }
 export type AiJob = {
+  castIssue?: CastIssue
   compact?: boolean
   castCheck?: RenderInfo['castCheck']
   id: string

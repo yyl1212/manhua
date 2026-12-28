@@ -115,8 +115,8 @@ export function storyboardRequest(input: StoryInput, model: string, context: num
               : '',
             '必须恰好生成 ' +
               count +
-              ' 格，每格一个可画的无字动作。shot 写景别、视角。action 明确人物站位、动作主体和道具归属。continuity 记录角色与物品变化。每项尽量不超过 60 字。',
-            '不要增添人物、道具或事件。只在 dialogue 中写必要台词，每格合计不超过 256 字。发言人必须在该格出镜。',
+              ' 格，每格只画一个瞬间。shot 写景别、视角。action 写清人物站位、当下动作和表情。不同时间的动作与反应分格，不能提前画出下一格的表情。每项尽量不超过 60 字。',
+            '不添加原文没有的人物、道具或事件。只在 dialogue 中写必要台词，无台词时填 []，禁止用空字符串占位。每格合计不超过 256 字。发言人必须在该格出镜。',
             plan
               ? 'plan 指定了每格的固定画幅和分页。按顺序逐格照抄 ratio，横幅安排横向运动或环境，竖幅突出主体，方格保持焦点明确。'
               : '按构图选择画幅。',
@@ -127,7 +127,7 @@ export function storyboardRequest(input: StoryInput, model: string, context: num
                 lead +
                 '。用给定姓名和造型，不能换装、改色或重复画出主角。'
               : '',
-            '连续镜头保持相貌、服饰、场景光线和道具数量不变，除非故事要求变化。用不同动作推进剧情，不重复画面。',
+            '除非原文要求变化，同场景保持相貌、服饰、光线和道具数量不变。continuity 逐格写明已有关键道具的数量、位置和持有人，不用“同上”。转移或消耗后写明新归属和剩余数量。换景首格的 continuity 以“换景至”加地点开头，别带入留在原地的物品。',
             '每格至多两位出镜角色，场面复杂时拆成不同镜头。',
             ids.length
               ? 'characterRefs 按角色表顺序列出本格实际可见的全部角色代号，空镜填 []。speakerRef 用出镜代号或 null。action 直接写角色名和动作，双人同框分别交代左右站位与各自动作，在同一景深内各出现一次，避免同时画远近两个版本。'
@@ -278,15 +278,18 @@ export function parseProposal(raw: string, input: StoryInput): Proposal {
         ? null
         : (typeof p.sceneRef === 'string' && scenes.get(p.sceneRef)) || invalid(prefix + '场景')
     if (!Array.isArray(p.dialogue)) invalid(prefix + '对白')
-    const dialogue = p.dialogue.map((line: unknown) => {
+    const lines = p.dialogue
+    const dialogue = lines.map((line: unknown) => {
       const d = record(line, ['speakerRef', 'text'], prefix + '对白')
       const speakerRef =
         d.speakerRef === null
           ? null
           : (typeof d.speakerRef === 'string' && actors.get(d.speakerRef)) || invalid(prefix + '发言人')
       if (speakerRef && !characterRefs.includes(speakerRef)) invalid(prefix + '发言人')
-      return { speakerRef, text: text(d.text, 256, prefix + '台词') }
+      return { speakerRef, text: text(d.text, 256, prefix + '台词', lines.length === 1) }
     })
+    // 部分本机模型把无对白画格写成一个空占位。校验通过后才移除。
+    if (dialogue.length === 1 && !dialogue[0].text.trim()) dialogue.pop()
     if (dialogue.map((d) => d.text).join('\n').length > 256) invalid(prefix + '对白总长度')
     if (!ratios.includes(p.ratio as Ratio)) invalid(prefix + '比例')
     const frame = input.frames?.[i]

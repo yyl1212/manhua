@@ -123,3 +123,18 @@ test('跳过用户指定气泡、普通模板和空白对白，图片缺失时�
     assert.deepEqual(sample, before)
   }
 })
+
+test('双人头像靠近两侧时允许选用两人之间的上方空白，不改变字向和字号', async () => {
+  const page = draft(
+    await picture(
+      '<rect width="70" height="200" fill="blue"/><rect x="130" width="70" height="200" fill="red"/>',
+    ),
+  )
+  const panel = page[1]
+  panel.frame!.manga = { vertical: true }
+  await placeAutoBubble(page, panel.id)
+  const moved = panel.frame!.manga
+  assert.ok(moved.x! >= 44 && moved.x! <= 56 && moved.y! < 25)
+  assert.equal(moved.vertical, true)
+  assert.equal(moved.scale, undefined)
+})

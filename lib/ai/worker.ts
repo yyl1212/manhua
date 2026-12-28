@@ -151,7 +151,7 @@ async function execute(db: PoolClient, job: Claimed, providers: Providers, shutd
     } else if (job.kind !== 'storyboard' && job.snapshot.image) {
       const { image, compact } = job.snapshot
       let jpg: Buffer
-      if (job.kind === 'panel' && compact?.version === 1) {
+      if (job.kind === 'panel' && compact && (compact.version === 1 || compact.version === 2)) {
         const result = await drawCompact(image, compact, signal, {
           draw: providers.generateImage,
           guard: async () => {

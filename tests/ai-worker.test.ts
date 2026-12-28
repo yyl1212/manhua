@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Pool } from 'pg'
 import http from 'node:http'
-import { getJob } from '../lib/ai/jobs'
+import { getJob, listJobs } from '../lib/ai/jobs'
 import sharp from 'sharp'
 import { createWork, getChapter } from '../lib/comics'
 import { pool } from '../lib/db'
@@ -155,6 +155,30 @@ test('本机串行任务、取消和中断恢复', { skip: !process.env.TEST_DAT
       await runWorker(AbortSignal.abort(), { providers })
       const { rows } = await db.query('SELECT status FROM ai_comic_runs WHERE id=$1', [id])
       assert.equal(rows[0].status, end === 'canceled' ? 'canceled' : 'failed')
+    }
+  })
+
+  await t.test('任务列表与详情只公开复核分类，旧记录及未知分类不泄露快照', async () => {
+    const id = await enqueue(true)
+    await cancelJob(id)
+    for (const castIssue of ['props', 'expression', undefined, '私有复核文字']) {
+      const invalid = castIssue === '私有复核文字'
+      const rendered = {
+        prompt: '私有绘图提示',
+        source: 'local',
+        castCheck: invalid ? '私有说明' : 'flagged',
+        castIssue,
+      }
+      await db.query("UPDATE ai_jobs SET snapshot=jsonb_set(snapshot, '{rendered}', $1) WHERE id=$2", [
+        rendered,
+        id,
+      ])
+      const listed = (await listJobs(chapter.id)).find((j) => j.id === id)
+      assert.ok(listed)
+      assert.deepEqual(listed, await getJob(id))
+      assert.equal(listed.castCheck, invalid ? null : 'flagged')
+      assert.equal(listed.castIssue ?? null, castIssue === '私有复核文字' ? null : (castIssue ?? null))
+      assert.doesNotMatch(JSON.stringify(listed), /私有|snapshot|rendered|prompt/)
     }
   })
 

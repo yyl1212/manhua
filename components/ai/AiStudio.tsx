@@ -23,6 +23,7 @@ import {
   type AiSettings,
   type AiUpdate,
   type ApplyRequest,
+  type CastIssue,
   type JobRequest,
 } from '@/lib/ai/types'
 import type { Chapter } from '@/lib/types'
@@ -69,8 +70,19 @@ const instructions = {
 const castResult = {
   ok: '角色复核通过',
   replaced: '复核后已重画',
-  flagged: '角色可能不一致，请人工核对',
-  skipped: '本次跳过了角色复核',
+  flagged: '画面可能不一致，请人工核对',
+  skipped: '复核未得出结论，请人工核对',
+}
+
+const castIssueText: Record<CastIssue, string> = {
+  duplicate: '角色重复',
+  missing: '角色缺失',
+  mixed: '角色特征混用',
+  deformed: '五官或身体变形',
+  appearance: '局部特征与定稿不符',
+  expression: '表情与分镜不符',
+  action: '动作与分镜不符',
+  props: '道具数量、归属或状态不符',
 }
 
 export default function AiStudio({
@@ -675,8 +687,8 @@ export default function AiStudio({
                     spec.needsReview ||
                     Boolean(
                       options.reference &&
-                        settings.characters.filter((c) => c.image && spec.characterRefs.includes(c.id))
-                          .length > 1,
+                      settings.characters.filter((c) => c.image && spec.characterRefs.includes(c.id)).length >
+                        1,
                     ),
                 )}
                 {images}
@@ -713,9 +725,15 @@ export default function AiStudio({
                         </strong>
                         <small>{new Date(j.createdAt).toLocaleString('zh-CN')}</small>
                         {j.castCheck === 'flagged' ? (
-                          <span>{castResult.flagged}</span>
+                          <>
+                            <span>{castResult.flagged}</span>
+                            <small>{j.castIssue && `疑似${castIssueText[j.castIssue]}，`}已保留首图</small>
+                          </>
                         ) : j.castCheck ? (
-                          <small>{castResult[j.castCheck]}</small>
+                          <small>
+                            {castResult[j.castCheck]}
+                            {j.castIssue && ` · 首图疑似${castIssueText[j.castIssue]}`}
+                          </small>
                         ) : j.compact ? (
                           <small>已精简绘图提示词</small>
                         ) : null}

@@ -159,6 +159,7 @@ export async function applyResult(resultId: string, raw: unknown, onApply?: OnAp
             discover: input.story?.discover,
             bind: input.story?.bind ? true : undefined,
             identity: input.identity,
+            autoDraw: input.compact?.version === 2 ? { checkCast: input.compact.checkCast } : undefined,
             stable: input.stable,
             view: input.view,
             instruction: input.instruction,
@@ -167,6 +168,8 @@ export async function applyResult(resultId: string, raw: unknown, onApply?: OnAp
           true,
         )
         if (now.visual !== input.visual || (input.compact && now.image?.seed !== input.image?.seed)) stale()
+        if (input.compact?.version === 2 && (!now.compact || digest(now.compact) !== digest(input.compact)))
+          stale()
       }
       if (isImage) {
         const settings = await loadSettings(db, ch)

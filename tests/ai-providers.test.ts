@@ -376,3 +376,19 @@ test('本机聊天只使用已加载实例，识别视觉能力并拒绝截断�
   await assert.rejects(send(), { code: 'LM_INVALID' })
   assert.equal(JSON.parse(calls[3].body).vision, false)
 })
+
+test('安静画格允许模型用单个空白占位，仍严格校验发言人、长度及混杂台词', () => {
+  function parse(dialogue: unknown[]) {
+    return parseProposal(JSON.stringify({ schemaVersion: 1, panels: [{ ...panel, dialogue }] }), story)
+  }
+  for (const speakerRef of ['c1', null]) {
+    assert.deepEqual(parse([{ speakerRef, text: '  ' }]).panels[0].dialogue, [])
+  }
+  for (const lines of [
+    [{ speakerRef: 'c2', text: '' }],
+    [{ speakerRef: null, text: ' '.repeat(257) }],
+    [{ speakerRef: null, text: 3 }],
+    [{ speakerRef: null, text: '' }, ...panel.dialogue],
+  ])
+    assert.throws(() => parse(lines), { code: 'BAD_PROPOSAL' })
+})

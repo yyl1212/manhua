@@ -175,3 +175,93 @@ test('取消、租约丢失或无法确认本机模型停止时不继续绘制',
   )
   assert.equal(deps.calls.length, 1)
 })
+
+const follow: CompactInput = {
+  ...input,
+  version: 2,
+  checkCast: true,
+  actors: [{ name: '圆圆', description: '蓝企鹅，系红围巾，白肚皮，短翅膀' }],
+  prior: ['圆圆手里有两只白纸船', '圆圆把两只纸船放进湖里'],
+  action: '圆圆鼓起腮帮，朝水里的纸船吹气',
+  continuity: '纸船仍在湖面',
+}
+const plan = {
+  scene: 'The penguin leans forward with puffed cheeks and pursed lips, blowing across a lake.',
+  features: 'Blue penguin, short flippers, red scarf.',
+  props: 'Exactly two white paper boats floating on the water.',
+}
+test('新配方把前格资料交给本机文字模型，保留本格的动作、特征和道具，旧配方隔离', async () => {
+  const req = compactRequest(follow, 'local', 8192)
+  assert.deepEqual(JSON.parse(req.messages[1].content).prior, follow.prior)
+  assert.equal(
+    JSON.parse(compactRequest({ ...follow, version: 1 }, 'local', 8192).messages[1].content).prior,
+    undefined,
+  )
+  const deps = harness()
+  const targets: unknown[] = []
+  const { rendered } = await drawCompact(image, follow, active, {
+    ...deps,
+    describe: async () => plan,
+    inspect: async (_im, _jpg, _signal, target) => {
+      targets.push(target)
+      return 'ok'
+    },
+  })
+  for (const s of Object.values(plan)) assert.ok(rendered.prompt.includes(s))
+  assert.doesNotMatch(rendered.prompt, /手里有/)
+  assert.equal(targets.length, 1)
+  assert.match(JSON.stringify(targets), /鼓起腮帮/)
+  assert.match(JSON.stringify(targets), /pursed lips/)
+  assert.match(JSON.stringify(targets), /纸船仍在湖面/)
+  assert.match(JSON.stringify(targets), /two white paper boats/)
+  assert.doesNotMatch(JSON.stringify(targets), /手里有|长提示|star-1/)
+})
+test('表情、动作、局部特征或道具异常只定向重画一次，两次均不满足时保留首图', async () => {
+  for (const issue of ['appearance', 'expression', 'action', 'props'] as const) {
+    const deps = harness([issue, 'ok'])
+    const { rendered, jpg } = await drawCompact(image, follow, active, {
+      ...deps,
+      describe: async () => plan,
+    })
+    assert.equal(deps.calls.length, 2)
+    assert.equal(jpg.toString(), '图2')
+    assert.equal(rendered.castIssue, issue)
+    assert.equal(rendered.castCheck, 'replaced')
+    assert.ok(rendered.prompt.includes(plan.props))
+    assert.ok(rendered.prompt.includes(plan.scene))
+    assert.notEqual(deps.calls[0].prompt, deps.calls[1].prompt)
+    assert.doesNotMatch(rendered.prompt, /undefined/)
+  }
+  const failed = await drawCompact(image, follow, active, harness(['props', 'expression']))
+  assert.equal(failed.rendered.castIssue, 'props')
+  assert.equal(failed.rendered.castCheck, 'flagged')
+  assert.equal(failed.jpg.toString(), '图1')
+})
+test('新配方拦截无效道具、外部链接和附加字段，允许空道具', async () => {
+  const { parsePlan } = await import('../lib/ai/compact')
+  const empty = { ...plan, props: '' }
+  assert.deepEqual(parsePlan(JSON.stringify(empty)), empty)
+  for (const invalid of [
+    null,
+    { ...plan, props: [] },
+    { ...plan, id: '123' },
+    { ...plan, features: 'http://example.org' },
+    { ...plan, props: 'x'.repeat(512) },
+  ])
+    assert.throws(() => parsePlan(JSON.stringify(invalid)), { code: 'LM_INVALID' })
+})
+test('只剔除新配方镜头里的排字要求，保留景别和动作中的泡泡', () => {
+  const shot = '近景，平视，右上留白排气泡；speech bubble upper left'
+  const input = { ...follow, shot, action: '圆圆看着肥皂气泡' }
+  const read = (version: 1 | 2) =>
+    JSON.parse(compactRequest({ ...input, version }, 'local', 8192).messages[1].content)
+  assert.equal(read(2).shot, '近景，平视')
+  assert.equal(read(2).action, input.action)
+  assert.equal(read(1).shot, shot)
+})
+test('只有本格明确忍笑或绷脸才提示紧闭嘴唇，避免把表情示例带给别的格子', () => {
+  const request = (action: string) =>
+    compactRequest({ ...follow, prior: ['两人绷着脸'], action }, 'local', 8192).messages[0].content
+  assert.doesNotMatch(request('两人都笑了'), /stern faces/)
+  assert.match(request('两人绷着脸'), /lips pressed firmly shut/)
+})

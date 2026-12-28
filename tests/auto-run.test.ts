@@ -7,7 +7,7 @@ import { createWork, getChapter, saveChapter } from '../lib/comics'
 import { pool } from '../lib/db'
 import { makeFrames } from '../lib/layout'
 import { migrate } from '../lib/ai/db'
-import { getSettings } from '../lib/ai/settings'
+import { getSettings, saveSettings } from '../lib/ai/settings'
 import { enqueue } from '../lib/ai/jobs'
 import { applyResult } from '../lib/ai/apply'
 import { writeCandidate } from '../lib/ai/assets'
@@ -121,6 +121,8 @@ test(
     assert.ok(reference?.startsWith('/api/images/'))
     const first = await queued()
     assert.equal(first.kind, 'panel')
+    assert.equal(first.snapshot.compact?.version, 2)
+    assert.deepEqual(first.snapshot.compact?.prior, [])
     assert.equal(first.snapshot.compact?.checkCast, false)
     assert.equal(first.snapshot.compact?.action, '小枫候车')
     assert.deepEqual(first.snapshot.compact?.actors, [{ name: '小枫', description: actor.description }])
@@ -130,6 +132,7 @@ test(
     await step()
     const second = await queued()
     assert.equal(first.snapshot.image!.seed, second.snapshot.image!.seed)
+    assert.deepEqual(second.snapshot.compact?.prior, ['小枫候车\n贝雷帽'])
     assert.deepEqual(second.snapshot.image!.references, [reference])
     const state = await readRun(chapterId, 0)
     assert.equal(state.run?.done, 1)
@@ -152,6 +155,22 @@ test(
       checkCast: true,
     }
     await assert.rejects(startRun({ ...start, revision: resume.revision, key: randomUUID() }, online))
+    await enqueue(
+      {
+        chapterId,
+        revision: resume.revision,
+        key: randomUUID(),
+        kind: 'panel',
+        target: second.target,
+        stable: true,
+      },
+      online,
+    )
+    const pendingManual = await queued()
+    assert.equal(pendingManual.snapshot.compact, undefined)
+    assert.equal(pendingManual.snapshot.visual, second.snapshot.visual)
+    await assert.rejects(startRun(resume, online), { code: 'BUSY' })
+    await deliver()
     await startRun(resume, online)
     assert.equal((await startRun(start, online)).run?.id, initial.run!.id)
     await step()
@@ -163,15 +182,24 @@ test(
     assert.equal((await readRun(chapterId, 0)).run?.status, 'failed')
     await startRun({ ...resume, key: randomUUID() }, online)
     await step()
-    await deliver()
+    const previousResult = await deliver()
     const changed = await saveChapter(chapterId, { ...state.update!.chapter, title: '修改后的标题' })
     await step()
     const stale = await readRun(chapterId, 0)
     assert.equal(stale.run!.status, 'failed')
     assert.equal(stale.update, undefined)
     assert.equal((await getChapter(chapterId))!.panels[1].image, null)
-    await startRun({ ...resume, key: randomUUID(), revision: changed.revision }, online)
+    // 只改前格的物件状态，本格和原视觉摘要都不变。即使按最新修订手动采纳，也要核对历史。
+    const settings = await getSettings(chapterId)
+    settings.specs[0].continuity = '贝雷帽已放进包里'
+    const edited = await saveSettings(chapterId, { revision: changed.revision, settings })
+    const retry = { key: randomUUID(), revision: edited.chapter.revision, confirmImage: null }
+    await assert.rejects(applyResult(previousResult, retry), { code: 'STALE' })
+    await startRun({ ...resume, key: randomUUID(), revision: edited.chapter.revision }, online)
     await step()
+    const regenerated = await queued()
+    assert.equal(regenerated.snapshot.visual, second.snapshot.visual)
+    assert.deepEqual(regenerated.snapshot.compact?.prior, ['小枫候车\n贝雷帽已放进包里'])
     await deliver()
     await step()
     const complete = await readRun(chapterId, 0)
@@ -182,6 +210,18 @@ test(
     assert.equal(complete.update!.chapter.panels[0].image, kept)
     assert.ok(complete.update!.chapter.panels[1].image)
     assert.equal(complete.update!.chapter.publicationId, null)
+
+    // 升级前生成的候选没有前格输入，仍按原配方采纳。
+    await db.query(
+      `UPDATE ai_jobs SET snapshot=jsonb_set(snapshot #- '{compact,prior}', '{compact,version}', '1')
+       WHERE id=(SELECT job_id FROM ai_results WHERE id=$1)`,
+      [previousResult],
+    )
+    await applyResult(previousResult, {
+      key: randomUUID(),
+      revision: complete.run!.revision,
+      confirmImage: complete.update!.chapter.panels[1].image,
+    })
 
     // 旧稿只补出场绑定，不用模型输出覆盖文字、格子与已有画面。
     const old = await createWork({

@@ -162,3 +162,81 @@ test('已提交视觉请求后连接中断，必须上抛 STOP_UNCERTAIN', async
   mockLM(t, [])
   await assert.rejects(inspectCast(fixture, candidate, signal), { code: 'STOP_UNCERTAIN' })
 })
+
+const observation = '{"visible":"女孩微笑，端着一只白杯"}'
+const target = {
+  action: '女孩攥拳忍住笑',
+  features: 'Red scarf',
+  props: 'Two white cups',
+  prior: 'PRIVATE-OLD',
+  id: 'PRIVATE-ID',
+}
+
+test('新版先独立观察候选再对照定稿和动作要求，两个请求都不带历史、提示和内部编号', async (t) => {
+  const issues = ['appearance', 'expression', 'action', 'props'] as const
+  const calls = mockLM(t, [
+    ...issues.flatMap((verdict) => [observation, JSON.stringify({ verdict })]),
+    '{"verdict":"props"}',
+  ])
+  for (const issue of issues) {
+    assert.equal(await inspectCast(fixture, candidate, signal, target), issue)
+  }
+  assert.equal(await inspectCast(fixture, candidate, signal), 'uncertain')
+  assert.equal(calls.length, 9)
+  assert.equal((calls[0].match(/data:image\/jpeg/g) ?? []).length, 1)
+  assert.doesNotMatch(calls[0], /攥拳忍住笑|Two white cups/)
+  assert.match(calls[1], /攥拳忍住笑/)
+  assert.match(calls[1], /端着一只白杯/)
+  assert.match(calls[1], /Two white cups/)
+  assert.doesNotMatch(calls.join(''), /PRIVATE-|api\/images/)
+  assert.doesNotMatch(calls.at(-1)!, /攥拳忍住笑|Two white cups/)
+})
+
+test('新版缺观察、重复字段或无道具要求时的道具误报都不能触发重画', async (t) => {
+  const calls = mockLM(t, [
+    '{"verdict":"expression"}',
+    '{"visible":"微笑","visible":"跳跃"}',
+    '{"visible":" "}',
+    observation,
+    '{"verdict":"ok","verdict":"action"}',
+    observation,
+    '{"verdict":"props"}',
+    observation,
+    '{"verdict":"ok"}',
+  ])
+  for (const expected of ['uncertain', 'uncertain', 'uncertain', 'uncertain', 'uncertain', 'ok'])
+    assert.equal(await inspectCast(fixture, candidate, signal, { ...target, props: '' }), expected)
+  assert.deepEqual(JSON.parse(calls[0]).response_format.json_schema.schema.required, ['visible'])
+})
+
+test('独立观察和比对之间重新核对任务，停止后不再提交第二次推理', async (t) => {
+  const calls = mockLM(t, [observation])
+  await assert.rejects(
+    inspectCast(fixture, candidate, signal, target, async () => {
+      throw new Error('租约失效')
+    }),
+    /租约失效/,
+  )
+  assert.equal(calls.length, 1)
+})
+test('本格连续性明示道具时，模型漏填的摘要不能屏蔽复核', async (t) => {
+  const calls = mockLM(t, [observation, '{"verdict":"props"}'])
+  assert.equal(
+    await inspectCast(fixture, candidate, signal, {
+      ...target,
+      props: '',
+      continuity: '两只杯子分别在两人手中',
+    }),
+    'props',
+  )
+  assert.match(calls[1], /两只杯子分别在两人手中/)
+})
+
+test('明确要求两手分工时逐手核对，独立观察阶段不能看到预期动作', async (t) => {
+  const calls = mockLM(t, ['{"visible":"女孩双手捧着茶杯"}', '{"verdict":"action"}'])
+  const action = '女孩左手拿茶杯，右手挥舞小旗'
+  assert.equal(await inspectCast(fixture, candidate, signal, { ...target, action }), 'action')
+  assert.doesNotMatch(calls[0], /小旗/)
+  assert.match(calls[1], /逐只手|分别核对左右手/)
+  assert.match(calls[1], /小旗/)
+})

@@ -35,7 +35,9 @@ async function bubbleScorer(cell: MangaCell, image: string) {
       const i = 3 * p + c
       const dx = p % info.width ? Math.abs(data[i] - data[i - 3]) : 0
       const dy = p >= info.width ? Math.abs(data[i] - data[i - info.width * 3]) : 0
-      cost[p] += Math.max(dx, dy) + Math.abs(data[i] - mean[c]) / 10
+      // 交错的短线比窗框一类的单向直线更值得保留。纯白的留白不因偏离均色而受罚。
+      const ink = (255 - data[i]) / 255
+      cost[p] += Math.max(dx, dy) / 2 + Math.min(dx, dy) + (Math.abs(data[i] - mean[c]) * ink) / 10
     }
   }
   return (b: Bubble) => {
@@ -75,6 +77,10 @@ export async function placeAutoBubble(panels: Panel[], target: string): Promise<
       [10, 12],
       [86, 38],
       [14, 38],
+      // 双人同框时，两侧常是脸，额外比较两人之间的上方留白。
+      [50, 12],
+      [44, 12],
+      [56, 12],
     ]) {
       const manga = { ...options, x, y }
       const candidate = { ...panel, frame: { ...frame, manga } }

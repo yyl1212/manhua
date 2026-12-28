@@ -56,14 +56,17 @@ async function run() {
   await access('.next/BUILD_ID')
   process.umask(0o077)
   const four = process.argv.includes('--four')
-  const withAI = four || process.argv.includes('--ai')
-  const testFile = process.argv.includes('--manga')
-    ? 'tests/manga-browser.ts'
-    : four
-      ? 'tests/four-browser.ts'
-      : withAI
-        ? 'tests/ai-browser.ts'
-        : 'tests/browser.ts'
+  const auto = process.argv.includes('--auto')
+  const withAI = auto || four || process.argv.includes('--ai')
+  const testFile = auto
+    ? 'tests/auto-browser.ts'
+    : process.argv.includes('--manga')
+      ? 'tests/manga-browser.ts'
+      : four
+        ? 'tests/four-browser.ts'
+        : withAI
+          ? 'tests/ai-browser.ts'
+          : 'tests/browser.ts'
   const dir = await mkdtemp(join(tmpdir(), 'mh-e2e-'))
   const cancel = () => abort.abort()
   process.once('SIGINT', cancel)

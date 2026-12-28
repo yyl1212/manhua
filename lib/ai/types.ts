@@ -32,6 +32,8 @@ export type AiSettings = World & {
 }
 export type AiUpdate = { chapter: Chapter; settings: AiSettings }
 export type StoryInput = {
+  bind?: string[]
+  discover?: boolean
   frames?: PanelFrame[]
   lead?: string
   story: string
@@ -48,8 +50,9 @@ export type ProposalPanel = Omit<PanelSpec, 'panelId' | 'needsReview' | 'speaker
   action: string
   dialogue: { speakerRef: string | null; text: string }[]
 }
-export type Proposal = { schemaVersion: 1; panels: ProposalPanel[] }
+export type Proposal = { schemaVersion: 1; panels: ProposalPanel[]; discovered?: Profile[] }
 export type ImageInput = {
+  castSheet?: true
   prompt: string
   ratio: Ratio
   seed: number
@@ -62,6 +65,9 @@ export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled'
 export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const
 export type PortraitView = keyof typeof portraitViews
 export type JobRequest = {
+  bind?: true
+  discover?: boolean
+  identity?: boolean
   key: string
   chapterId: string
   revision: number
@@ -91,6 +97,7 @@ export type AiJob = {
   seed: number | null
 }
 export type JobSnapshot = {
+  identity?: boolean
   range?: number[]
   story?: StoryInput
   image?: ImageInput

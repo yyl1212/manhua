@@ -58,6 +58,7 @@ export function drawArgs(input: ImageInput) {
     seed > 0xffffffff ||
     !Array.isArray(references) ||
     references.length > 2 ||
+    (input.castSheet !== undefined && (input.castSheet !== true || references.length !== 2)) ||
     !prompt.trim() ||
     prompt.length > 6000 ||
     (fingerprints !== undefined &&
@@ -97,11 +98,20 @@ export function drawArgs(input: ImageInput) {
     '-',
     '--output',
     'out.png',
-    ...references.flatMap((_, i) => ['--image', 'ref' + i + '.png']),
+    ...(input.castSheet ? references.slice(0, 1) : references).flatMap((_, i) => [
+      '--image',
+      'ref' + i + '.png',
+    ]),
   ]
 }
 
-export async function prepareReference(bytes: Buffer, ratio: Ratio, expected?: string) {
+async function referenceCopy(
+  bytes: Buffer,
+  width: number,
+  height: number,
+  background: string,
+  expected?: string,
+) {
   if (expected !== undefined && createHash('sha256').update(bytes).digest('hex') !== expected) {
     throw new AiFailure('STALE', '参考图已变化，请重新确认后生成', 409)
   }
@@ -110,16 +120,35 @@ export async function prepareReference(bytes: Buffer, ratio: Ratio, expected?: s
     const image = sharp(bytes, { limitInputPixels: 40_000_000 })
     const meta = await image.metadata()
     if (!['jpeg', 'png', 'webp'].includes(meta.format) || (meta.pages ?? 1) !== 1) throw invalid()
-    // 与输出使用不同的宽高比，避免第一张参考图被当作图生图底图。
     return await image
       .rotate()
       .flatten({ background: '#fff' })
-      .resize(704, ratio === '1:1' ? 768 : 704, { fit: 'contain', background: '#eeeae3' })
+      .resize(width, height, { fit: 'contain', background })
       .png()
       .toBuffer()
   } catch {
     throw new AiFailure('DRAW_REFERENCE', '请重新选择有效的本地参考图', 422)
   }
+}
+
+export function prepareReference(bytes: Buffer, ratio: Ratio, expected?: string) {
+  // 与输出使用不同的宽高比，避免第一张参考图被当作图生图底图。
+  return referenceCopy(bytes, 704, ratio === '1:1' ? 768 : 704, '#eeeae3', expected)
+}
+
+// 仅为同框的两张角色定稿制作左右对照。两份原图仍单独校验，动作参考不参与拼接。
+export async function prepareCastSheet(images: Buffer[], ratio: Ratio, fingerprints?: string[]) {
+  if (images.length !== 2 || (fingerprints && fingerprints.length !== 2)) throw invalid()
+  const layers = []
+  for (const [i, bytes] of images.entries()) {
+    const input = await referenceCopy(bytes, 512, 512, '#fff', fingerprints?.[i])
+    layers.push({ input, top: 0, left: i * 512 })
+  }
+  const sheet = await sharp({ create: { width: 1024, height: 512, channels: 3, background: '#fff' } })
+    .composite(layers)
+    .png()
+    .toBuffer()
+  return prepareReference(sheet, ratio)
 }
 
 export async function readCandidate(file: string, ratio: Ratio) {
@@ -190,12 +219,20 @@ export async function generateImage(input: ImageInput, signal: AbortSignal): Pro
     await inspectDrawing(limit)
     await mkdir(base, { recursive: true, mode: 0o700 })
     dir = await mkdtemp(join(base, 'draw-'))
-    for (const [i, url] of input.references.entries()) {
+    const refs: Buffer[] = []
+    for (const url of input.references) {
       limit.throwIfAborted()
       const bytes = await readImage(url).catch(() => {
         throw new AiFailure('DRAW_REFERENCE', '参考图无法读取，请重新选择', 422)
       })
-      const copy = await prepareReference(bytes, input.ratio, input.fingerprints?.[i])
+      refs.push(bytes)
+    }
+    const prepared = input.castSheet
+      ? [await prepareCastSheet(refs, input.ratio, input.fingerprints)]
+      : await Promise.all(
+          refs.map((bytes, i) => prepareReference(bytes, input.ratio, input.fingerprints?.[i])),
+        )
+    for (const [i, copy] of prepared.entries()) {
       await writeFile(join(dir, 'ref' + i + '.png'), copy, { flag: 'wx', mode: 0o400 })
     }
     limit.throwIfAborted()

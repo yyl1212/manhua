@@ -42,6 +42,9 @@ import { RatioSelect } from './ai/FramePlanner'
 import { applyStoryboard, splitStory } from '@/lib/split'
 import AiStudio, { type AiTab } from './ai/AiStudio'
 import { isActive, useAiActivity } from './ai/activity'
+import { AutoRunBar, runsUrl, useAutoRun } from './ai/AutoRun'
+import { AiFailure } from '@/lib/ai/types'
+import type { AutoState } from '@/lib/ai/auto-types'
 import css from './ChapterEditor.module.css'
 
 type Modal = 'split' | 'delete' | 'publish' | 'unpublish' | 'preview' | 'saveAi'
@@ -76,6 +79,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const [resplit, setResplit] = useState(false)
   const activity = useAiActivity(initial.id, Boolean(ai))
   const enabled = activity.status?.enabled
+  const auto = useAutoRun(initial.id, saved.revision, !!enabled)
   const activeCount = activity.jobs.filter(isActive).length
   const dialog = useRef<HTMLDialogElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -97,8 +101,22 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     JSON.stringify(panels) !== JSON.stringify(saved.panels)
   const base = '/api/chapters/' + initial.id
   const live = Boolean(saved.publicationId)
-  const locked = Boolean(busy)
+  const locked = Boolean(busy) || auto.running
   const publishLabel = live ? '更新书架' : '上架书架'
+
+  // 只接收本轮写入的较新草稿。其他标签页触发生成时保留本页未保存的输入。
+  const generated = auto.state?.update?.chapter
+  useEffect(() => {
+    if (!generated || generated.revision <= saved.revision || conflict || ai || busy) return
+    if (dirty || (modal && modal !== 'preview')) {
+      setConflict(true)
+      return
+    }
+    setSaved(generated)
+    setDraft(generated)
+    setIndex((i) => Math.min(i, generated.panels.length - 1))
+    setError('')
+  }, [generated, saved.revision, dirty, busy, ai, modal, conflict])
 
   useEffect(() => {
     if (!dirty && !busy) return
@@ -299,20 +317,51 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     } else setAi(tab)
   }
 
+  async function saveDraft() {
+    if (!dirty) return saved
+    const { revision, title, story } = draft
+    const result = await request<Chapter>(base, 'PUT', { revision, title, story, panels, resplit })
+    setResplit(false)
+    setSaved(result)
+    setDraft(result)
+    return result
+  }
+
+  function fillBlank() {
+    if (
+      !window.confirm(
+        (dirty ? '先保存本话，再' : '将') +
+          '按现有分镜生成 ' +
+          missing +
+          ' 格。若整话没有关联角色，会先识别出场人物并补充定稿。保留原分镜、已有图片和书架版。继续吗？',
+      )
+    )
+      return
+    void run('正在准备画格', async () => {
+      const version = await saveDraft()
+      try {
+        auto.accept(
+          await activity.send<AutoState>(runsUrl, {
+            mode: 'fill',
+            chapterId: version.id,
+            revision: version.revision,
+          }),
+        )
+      } catch (e) {
+        if (e instanceof AiFailure && e.code === 'REVISION_CONFLICT') setConflict(true)
+        void auto.refresh()
+        throw e
+      }
+    })
+  }
+
   function persist(action?: 'publish' | 'unpublish', thenOpen?: AiTab) {
     if (action !== 'unpublish' && !draft.title.trim()) {
       setError('请先填写章节名。')
       return
     }
     void run(action ? '正在更新书架' : '正在保存', async () => {
-      let version = saved
-      if (dirty && action !== 'unpublish') {
-        const { revision, title, story } = draft
-        version = await request<Chapter>(base, 'PUT', { revision, title, story, panels, resplit })
-        setResplit(false)
-        setSaved(version)
-        setDraft(version)
-      }
+      const version = action === 'unpublish' ? saved : await saveDraft()
       if (thenOpen) setAi(thenOpen)
       if (action) {
         const updated = await request<Chapter>(base + '/publish', action === 'publish' ? 'POST' : 'DELETE', {
@@ -405,7 +454,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
                 </>
               ))}
           </span>
-          <button className={css.button} disabled={locked} onClick={() => setModal('preview')}>
+          <button className={css.button} disabled={!!busy} onClick={() => setModal('preview')}>
             <Eye />
             预览
           </button>
@@ -479,6 +528,16 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
         </div>
       )}
 
+      {enabled && (
+        <AutoRunBar
+          auto={auto}
+          revision={saved.revision}
+          missing={missing}
+          disabled={locked || conflict}
+          onFill={fillBlank}
+        />
+      )}
+
       <fieldset disabled={locked} className={css.workspace}>
         <aside className={css.sidebar}>
           <section className={css.story}>
@@ -507,7 +566,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
             </div>
             <p>
               {enabled
-                ? '本地拆分按标点换行。AI 提案可逐格修改、采纳。'
+                ? '本地拆分按标点换行。打开 AI 分镜可一键生成漫画或先审核提案。'
                 : '按句末标点和换行拆分，引号内的台词会填入对白。'}
               {!activity.status && activity.issue && (
                 <button onClick={() => void activity.refresh()}>重新检查本地 AI</button>
@@ -731,6 +790,11 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
           index={index}
           initialTab={ai}
           activity={activity}
+          onAuto={(state) => {
+            auto.accept(state)
+            setIndex(0)
+            setAi(null)
+          }}
           onClose={() => setAi(null)}
           onConflict={() => setConflict(true)}
           onSelect={setIndex}

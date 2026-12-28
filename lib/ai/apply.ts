@@ -1,3 +1,4 @@
+import { placeAutoBubble } from './auto-bubble'
 import { paginatePlan } from '../layout'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
@@ -9,7 +10,15 @@ import { transaction } from './db'
 import { discardPending, prepareImage } from './assets'
 import { loadSettings, saveWorld, updateDraft } from './settings'
 import { readSpecs, storeSpecs } from './panels'
-import { AiFailure, ratios, type Ratio, type JobKind, type JobSnapshot, type Proposal } from './types'
+import {
+  AiFailure,
+  ratios,
+  type AiUpdate,
+  type Ratio,
+  type JobKind,
+  type JobSnapshot,
+  type Proposal,
+} from './types'
 import { check, digest, matchRequest, object, revision, stale, text, uuid } from './validate'
 import { snapshot } from './visual'
 
@@ -86,7 +95,15 @@ async function storyboard(db: PoolClient, ch: Chapter, proposal: Proposal, data:
   return checked
 }
 
-export async function applyResult(resultId: string, raw: unknown) {
+// 自动生成仅通过内部事务回调推进，外部请求不能指定回调或绕过采纳校验。
+type OnApply = (
+  db: PoolClient,
+  previous: Chapter,
+  next: AiUpdate,
+  kind: JobKind,
+  source: JobSnapshot,
+) => Promise<void>
+export async function applyResult(resultId: string, raw: unknown, onApply?: OnApply) {
   const data = object(raw)
   const key = uuid(data.key)
   const restore = data.restore === true
@@ -139,6 +156,9 @@ export async function applyResult(resultId: string, raw: unknown) {
             count: input.story?.count,
             frames: input.story?.frames,
             lead: input.story?.lead,
+            discover: input.story?.discover,
+            bind: input.story?.bind ? true : undefined,
+            identity: input.identity,
             stable: input.stable,
             view: input.view,
             instruction: input.instruction,
@@ -181,6 +201,8 @@ export async function applyResult(resultId: string, raw: unknown) {
           adopted = true
         }
         recipient.image = next
+        if (onApply && kind === 'panel' && previous === null && !restore)
+          await placeAutoBubble(panels, target)
         if (kind === 'character') await saveWorld(db, ch, settings)
       } else {
         if (!proposal || !input.story || proposal.panels.length !== input.story.count) stale()
@@ -195,14 +217,42 @@ export async function applyResult(resultId: string, raw: unknown) {
             stale()
           if (lead && panel.characterRefs[0] !== lead) stale()
         }
-        panels = await storyboard(db, ch, proposal, data)
+        if (input.story.bind) {
+          // 给旧稿补角色时只更新出镜映射，禁止把识别结果当作改写分镜的提案。
+          if (!onApply || data.rows !== undefined || ch.panels.length !== proposal.panels.length) stale()
+          const specs = await readSpecs(db, ch)
+          for (const [i, row] of specs.entries()) {
+            if (row.spec.characterRefs.length) stale()
+            row.spec.characterRefs = proposal.panels[i].characterRefs
+          }
+          await storeSpecs(db, ch.id, specs)
+        } else {
+          panels = await storyboard(db, ch, proposal, data)
+        }
+        const discovered = proposal.discovered
+        if (input.story.discover) {
+          if (
+            input.story.characters.length ||
+            !Array.isArray(discovered) ||
+            discovered.some((a) => a.image !== null)
+          )
+            stale()
+          const settings = await loadSettings(db, { ...ch, panels })
+          if (settings.characters.length) stale()
+          const used = new Set(settings.specs.flatMap((s) => s.characterRefs))
+          if ([...used].some((id) => !discovered.some((c) => c.id === id))) stale()
+          if (used.size)
+            await saveWorld(db, ch, { ...settings, characters: discovered.filter((c) => used.has(c.id)) })
+        } else if (discovered?.length) stale()
       }
       await db.query(
         `INSERT INTO ai_applications(key,result_id,digest,restore,previous_image,next_image,revision)
     VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [key, resultId, hash, restore, previous, next, ch.revision + 1],
       )
-      return updateDraft(db, ch, panels)
+      const updated = await updateDraft(db, ch, panels)
+      await onApply?.(db, ch, updated, kind, input)
+      return updated
     })
     if (file && !adopted) await discardPending(file)
     return update

@@ -1,6 +1,6 @@
 import { currentAdmin, isSameOrigin } from '../auth-http'
 import { ComicError } from '../comics'
-import { requireLocal, migrated } from './db'
+import { requireLocal, migrated, runsInstalled } from './db'
 import { workerStatus } from './status'
 import { AiFailure, type AiStatus } from './types'
 
@@ -36,7 +36,8 @@ export async function readCommand(req: Request): Promise<unknown> {
 
 async function checkEnabled() {
   await requireLocal()
-  if (!(await migrated())) throw new AiFailure('MIGRATION', '请先运行 npm run ai:migrate', 503)
+  if (!(await migrated()) || !(await runsInstalled()))
+    throw new AiFailure('MIGRATION', '请先运行 npm run ai:migrate', 503)
 }
 export async function status(): Promise<AiStatus> {
   try {

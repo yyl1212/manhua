@@ -1,16 +1,20 @@
 import { useState } from 'react'
-import { ArrowUp, ArrowDown, Check, MinusCircle, Undo2 } from 'lucide-react'
+import { ArrowUp, ArrowDown, Brush, Check, MinusCircle, Undo2 } from 'lucide-react'
 import type { AiSettings, PlanRow, Proposal } from '@/lib/ai/types'
 import type { Panel } from '@/lib/types'
 import { layoutNames, paginatePlan, pagePositions, isManga } from '@/lib/layout'
+import { splitStory } from '@/lib/split'
 import { PagePreview, RatioSelect } from './FramePlanner'
 import css from './Studio.module.css'
 
 type Props = {
   original: Panel[]
+  story: string
   proposal: Proposal
   settings: AiSettings
   blocked: boolean
+  drawBlocked: boolean
+  onDraw: (rows: PlanRow[], remove: string[]) => void
   onApply: (rows: PlanRow[], remove: string[]) => void
   onDismiss: () => void
   onEdit: () => void
@@ -18,9 +22,12 @@ type Props = {
 
 export default function StoryboardReview({
   original,
+  story,
   proposal,
   settings,
   blocked,
+  drawBlocked,
+  onDraw,
   onApply,
   onDismiss,
   onEdit,
@@ -39,7 +46,27 @@ export default function StoryboardReview({
     })),
   )
   const [targets, setTargets] = useState(() => edits.map(() => -1))
-  const [remove, setRemove] = useState(() => (empty ? [original[0].id] : []))
+  const [remove, setRemove] = useState(() => {
+    if (empty) return [original[0].id]
+    // 新建作品会先按句拆格。提案默认替代这些占位格，避免把同一段故事画两次。
+    const split = splitStory(story)
+    const untouched =
+      original.length === split.length &&
+      original.every(
+        (p, i) =>
+          !p.frame && !p.image && p.description === split[i].description && p.dialogue === split[i].dialogue,
+      ) &&
+      settings.specs.every(
+        (s) =>
+          !s.characterRefs.length &&
+          !s.sceneRef &&
+          !s.shot &&
+          !s.continuity &&
+          !s.needsReview &&
+          s.ratio === '4:3',
+      )
+    return untouched ? original.map((p) => p.id) : []
+  })
   const [order, setOrder] = useState<number[]>([])
   const lines: PlanRow[] = []
   original.forEach((panel, i) => {
@@ -65,6 +92,8 @@ export default function StoryboardReview({
   const spots = pagePositions(preview)
   const selected = edits.filter((_, i) => targets[i] !== -2)
   const removedImages = original.filter((panel) => remove.includes(panel.id) && panel.image).length
+  const cast = proposal.discovered ?? settings.characters
+  const blank = preview.filter((p) => !p.image).length
   const invalid = !selected.length || selected.some((e) => !e.description.trim()) || rows.length > 48
 
   function reset(replace: boolean) {
@@ -93,6 +122,21 @@ export default function StoryboardReview({
     onApply(rows, remove)
   }
 
+  function confirmDraw() {
+    const removed = !empty && remove.length ? '从草稿移除 ' + remove.length + ' 格无图分镜。' : ''
+    if (
+      window.confirm(
+        removed +
+          '按最终顺序保存 ' +
+          rows.length +
+          ' 格，自动补充角色定稿并绘制其中 ' +
+          blank +
+          ' 格空白画面。保留已有图片和书架版。继续吗？',
+      )
+    )
+      onDraw(rows, remove)
+  }
+
   return (
     <section className={css.stack}>
       <div className={css.row}>
@@ -104,16 +148,31 @@ export default function StoryboardReview({
           整份替换
         </button>
       </div>
-      <p className={css.hint}>默认保留原稿。选「更新」会保留对应原图，请检查图文是否匹配。</p>
+      <p className={css.hint}>
+        {empty
+          ? '采纳后将填入本话。'
+          : remove.length === original.length
+            ? '将用提案替换本话原有分镜。如需保留原稿，选「追加到末尾」。'
+            : '保留原稿时，新格会追加到末尾。原稿只是按句拆分的占位格时，可选「整份替换」避免重复。'}
+        选「更新」会保留对应原图，请核对图文。
+      </p>
+      {!!proposal.discovered?.length && (
+        <div className={css.card}>
+          <h3>从故事提取的角色 · 采纳后存入角色与画风</h3>
+          {proposal.discovered.map((person) => (
+            <p key={person.id}>
+              <strong>{person.name}</strong>　{person.description}
+            </p>
+          ))}
+        </div>
+      )}
       {edits.map((e, i) => {
         const source = proposal.panels[i]
         const originalPanel = original[targets[i]]
         const spot = isManga(source.frame?.layout) && spots[rows.findIndex((row) => row.proposalIndex === i)]
-        const people = source.characterRefs.map((id) => settings.characters.find((c) => c.id === id)?.name)
+        const people = source.characterRefs.map((id) => cast.find((c) => c.id === id)?.name)
         const scene = settings.scenes.find((s) => s.id === source.sceneRef)?.name
-        const speakers = source.dialogue.map(
-          (line) => settings.characters.find((c) => c.id === line.speakerRef)?.name,
-        )
+        const speakers = source.dialogue.map((line) => cast.find((c) => c.id === line.speakerRef)?.name)
         const patch = (value: Partial<typeof e>) => {
           setEdits(edits.map((item, n) => (n === i ? { ...item, ...value } : item)))
           onEdit()
@@ -314,6 +373,11 @@ export default function StoryboardReview({
           {rows.length > 48 ? '每话最多 48 格，请调整保留范围。' : '请至少选择一格，并补齐所选画面。'}
         </p>
       )}
+      {removedImages > 0 && (
+        <p className={css.warning}>
+          自动绘制会保留原图。请先在上方保留已配图的 {removedImages} 格，再选择「采纳并生成漫画」。
+        </p>
+      )}
       <div className={css.row}>
         <small>
           采纳 {selected.length} 格，移除 {remove.length} 格，书架保持不变。
@@ -321,9 +385,17 @@ export default function StoryboardReview({
         <button className={css.light} onClick={onDismiss}>
           不采用
         </button>
-        <button className={css.action} disabled={blocked || invalid} onClick={confirmPlan}>
+        <button className={css.primary} disabled={blocked || invalid} onClick={confirmPlan}>
           <Check />
           采纳分镜
+        </button>
+        <button
+          className={css.action}
+          disabled={blocked || invalid || drawBlocked || removedImages > 0 || !blank}
+          onClick={confirmDraw}
+        >
+          <Brush />
+          采纳并生成漫画
         </button>
       </div>
     </section>

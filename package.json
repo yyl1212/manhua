@@ -20,6 +20,7 @@
     "start:local": "STUDIO_AI=local NEXT_TELEMETRY_DISABLED=1 next start -H 127.0.0.1",
     "test:ai": "tsx scripts/browser-test.ts --ai",
     "test:manga": "tsx scripts/browser-test.ts --manga",
+    "test:auto": "tsx scripts/browser-test.ts --auto",
     "test:four": "tsx scripts/browser-test.ts --four"
   },
   "dependencies": {

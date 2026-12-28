@@ -10,7 +10,13 @@ import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { generateStory, generateImage } from '../lib/ai/providers'
 import { parseProposal } from '../lib/ai/providers/storyboard'
-import { prepareReference, readCandidate, drawArgs, waitForDrawing } from '../lib/ai/providers/draw-things'
+import {
+  prepareCastSheet,
+  prepareReference,
+  readCandidate,
+  drawArgs,
+  waitForDrawing,
+} from '../lib/ai/providers/draw-things'
 import type { StoryInput } from '../lib/ai/types'
 
 const story: StoryInput = {
@@ -202,6 +208,10 @@ test('作画参数固定本机离线，不把用户提示和素材地址放到�
     assert.ok(args.includes(flag))
   }
   assert.equal(args.filter((a) => a === '--image').length, 2)
+  const duo = drawArgs({ ...input, castSheet: true })
+  assert.equal(duo.filter((a) => a === '--image').length, 1)
+  assert.ok(duo.includes('ref0.png') && !duo.includes('ref1.png'))
+  assert.throws(() => drawArgs({ ...input, castSheet: true, references: ['one'] }))
   assert.equal(args[args.indexOf('--width') + 1], '1024')
   assert.equal(args[args.indexOf('--height') + 1], '768')
   assert.doesNotMatch(args.join(' '), /私人|--cloud-compute|--remote/)
@@ -209,6 +219,26 @@ test('作画参数固定本机离线，不把用户提示和素材地址放到�
   assert.throws(() => drawArgs({ ...input, fingerprints: ['0'.repeat(64)] }))
   assert.throws(() => drawArgs({ ...input, seed: NaN }))
   await assert.rejects(generateImage(input, AbortSignal.abort()))
+})
+
+test('双角色参考先逐张核对内容，再同框并排，左右顺序和目标比例隔离', async () => {
+  const make = (background: string) =>
+    sharp({ create: { width: 380, height: 460, channels: 3, background } })
+      .png()
+      .toBuffer()
+  const pair = await Promise.all([make('red'), make('blue')])
+  const hashes = pair.map((b) => createHash('sha256').update(b).digest('hex'))
+  const sheet = await prepareCastSheet(pair, '1:1', hashes)
+  const { data, info } = await sharp(sheet).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  assert.notEqual(info.width, info.height)
+  const pixel = (x: number) => {
+    const i = ((info.width * info.height) / 2 + info.width * x) * 3
+    return [...data.subarray(i, i + 3)]
+  }
+  assert.deepEqual(pixel(0.25), [255, 0, 0])
+  assert.deepEqual(pixel(0.75), [0, 0, 255])
+  await assert.rejects(prepareCastSheet([pair[0], pair[0]], '2:1', hashes), { code: 'STALE' })
+  await assert.rejects(prepareCastSheet([pair[0]], '2:1', hashes))
 })
 
 test('参考图派生副本去除元数据并避开目标画幅，候选仅接收正确尺寸的独立 PNG', async () => {

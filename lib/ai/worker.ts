@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { PoolClient } from 'pg'
 import { pool } from '../db'
 import { migrated, requireLocal } from './db'
+import { advanceRun } from './auto-run'
 import { recoveryMessage } from './status'
 import { discardCandidate, discardPending, writeCandidate } from './assets'
 import { uuidPattern } from './validate'
@@ -68,7 +69,16 @@ async function recoverQueue(db: PoolClient, confirmed: boolean) {
   `,
     [confirmed],
   )
+  await closeInterruptedRuns(db)
   if (state.paused) throw new AiFailure('RECOVERY_REQUIRED', recoveryMessage, 503)
+}
+
+async function closeInterruptedRuns(db: PoolClient) {
+  // 暂停派发后没有下一轮 advanceRun，需同步结束已终止的子任务所属批次。
+  await db.query(`UPDATE ai_comic_runs a
+    SET status=CASE WHEN j.status='canceled' THEN 'canceled' ELSE 'failed' END,error=j.error
+    FROM ai_jobs j WHERE a.job_id=j.id AND a.status='running'
+    AND j.status IN ('interrupted','failed','canceled')`)
 }
 
 async function claim(db: PoolClient): Promise<Claimed | undefined> {
@@ -112,7 +122,9 @@ async function monitor(db: PoolClient, job: Claimed, done: AbortSignal, stop: Ab
       return
     }
     if (renew) {
-      await db.query('UPDATE ai_worker SET heartbeat_at=clock_timestamp() WHERE singleton')
+      await db.query(
+        'UPDATE ai_worker SET heartbeat_at=clock_timestamp(),auto_heartbeat_at=clock_timestamp() WHERE singleton',
+      )
       renewed = Date.now()
     }
   }
@@ -186,6 +198,7 @@ async function execute(db: PoolClient, job: Claimed, providers: Providers, shutd
       deadline.aborted ? '本机生成超时，请减少格数或简化描述' : error?.message,
     ],
   )
+  if (shutdown.aborted || uncertain) await closeInterruptedRuns(db)
   if (uncertain) throw new AiFailure('STOP_UNCERTAIN', recoveryMessage, 503)
   if (!finished.rowCount) throw new AiFailure('WORKER_LOST', '任务归属已变化，已停止派发', 503)
 }
@@ -201,7 +214,7 @@ export async function runWorker(
     (
       await pool().query(`
     SELECT 1 FROM pg_attribute
-    WHERE attrelid=to_regclass('ai_results') AND attname='image_sha256' AND NOT attisdropped
+    WHERE to_regclass('ai_comic_runs') IS NOT NULL AND attrelid=to_regclass('ai_results') AND attname='image_sha256' AND NOT attisdropped
   `)
     ).rowCount
   if (!compatible) throw new AiFailure('SCHEMA', '请先运行 npm run ai:migrate', 503)
@@ -222,12 +235,14 @@ export async function runWorker(
       if (Date.now() - checked >= 10_000) {
         const info = await providers.inspectProviders()
         await db.query(
-          `UPDATE ai_worker SET heartbeat_at=clock_timestamp(), storyboard=$1, image=$2
+          `UPDATE ai_worker SET heartbeat_at=clock_timestamp(),auto_heartbeat_at=clock_timestamp(), storyboard=$1, image=$2
           WHERE singleton`,
           [info.storyboard, info.image],
         )
         checked = Date.now()
       }
+      if (shutdown.aborted) break
+      await advanceRun()
       if (shutdown.aborted) break
       const job = await claim(db)
       if (job) await execute(db, job, providers, shutdown)

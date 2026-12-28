@@ -26,7 +26,9 @@ import {
   type JobRequest,
 } from '@/lib/ai/types'
 import type { Chapter } from '@/lib/types'
+import type { AutoState } from '@/lib/ai/auto-types'
 import { makeFrames, isManga, comicPages, resizePlan } from '@/lib/layout'
+import { runsUrl } from './AutoRun'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
@@ -48,6 +50,7 @@ type Props = {
   index: number
   initialTab: AiTab
   activity: ReturnType<typeof useAiActivity>
+  onAuto: (state: AutoState) => void
   onCommit: (chapter: Chapter, focus?: string) => void
   onConflict: () => void
   onSelect: (i: number) => void
@@ -67,6 +70,7 @@ export default function AiStudio({
   index,
   initialTab,
   activity,
+  onAuto,
   onCommit,
   onSelect,
   onClose,
@@ -138,6 +142,9 @@ export default function AiStudio({
     (!status?.online ? '本机生成服务未就绪，请启动 AI 工作进程后刷新。' : null)
   const disabled = Boolean(reason || active || conflict || issue)
   const blocked = dirty || conflict
+  const hasArt = chapter.panels.some((p) => p.image)
+  const drawIssue = status?.image || (!status?.online ? '请先启动本机 AI 工作进程。' : '')
+  const storyboard = { count, range, frames, lead: lead?.id }
   const image = tab === 'world' ? (character?.image ?? null) : current.image
 
   useEffect(() => {
@@ -239,7 +246,9 @@ export default function AiStudio({
         kind,
         chapterId: chapter.id,
         revision: version.revision,
-        ...(kind === 'storyboard' ? { count, range, frames, lead: lead?.id } : { target }),
+        ...(kind === 'storyboard'
+          ? { ...storyboard, ...(!settings?.characters.length ? { discover: true } : {}) }
+          : { target }),
         ...(kind === 'character' ? { view } : {}),
         ...(kind === 'panel'
           ? { ...options, stable: !redraw && options.stable !== false && Boolean(spec?.characterRefs.length) }
@@ -250,6 +259,34 @@ export default function AiStudio({
       setSelected(accepted.id)
       setEditing(undefined)
       setNote('已提交，可关闭窗口继续编辑。完成后请在任务记录中查看。')
+    })
+  }
+
+  function startAuto(plan?: Plan & { resultId: string }) {
+    if (
+      !plan &&
+      (hasArt ||
+        !window.confirm(
+          (editing ? '将放弃未采纳的提案修改。' : '') +
+            (dirty ? '先保存当前设定。' : '') +
+            '使用' +
+            (range ? '选中片段' : '完整故事') +
+            '生成 ' +
+            count +
+            ' 格，替换本话原有的 ' +
+            chapter.panels.length +
+            ' 格无图分镜。自动补充角色定稿，逐格绘制并保存到本机草稿。书架保持不变。继续吗？',
+        ))
+    )
+      return
+    void run('准备自动生成', async () => {
+      const version = await save()
+      const state = await activity.send<AutoState>(runsUrl, {
+        chapterId: chapter.id,
+        revision: version.revision,
+        ...(plan ? { mode: 'proposal', ...plan } : { mode: 'story', ...storyboard }),
+      })
+      onAuto(state)
     })
   }
 
@@ -308,10 +345,23 @@ export default function AiStudio({
               <RefreshCw /> {dirty && '保存并'}再画一张
             </button>
           )}
-        <button className={css.primary} disabled={disabled || unavailable} onClick={() => generate()}>
+        <button
+          className={kind === 'storyboard' ? css.light : css.primary}
+          disabled={disabled || unavailable}
+          onClick={() => generate()}
+        >
           <Sparkles /> {dirty && '保存并'}
           {label}
         </button>
+        {kind === 'storyboard' && (
+          <button
+            className={css.action}
+            disabled={disabled || unavailable || hasArt || Boolean(drawIssue)}
+            onClick={() => startAuto()}
+          >
+            <Brush /> 一键生成漫画
+          </button>
+        )}
       </div>
     )
   }
@@ -509,6 +559,13 @@ export default function AiStudio({
                   </small>
                 )}
                 <FramePlanner frames={frames} change={setFrames} />
+                <p className={css.hint}>
+                  {hasArt
+                    ? '本话已有图片。请先生成分镜，审核后选择「采纳并生成漫画」保留原图。'
+                    : '一键生成会替换无图分镜，先补充角色定稿，再逐格绘制。也可先生成分镜，审核后再作画。'}
+                  {!settings.characters.length && '未设置角色时，AI 会从故事中提取角色和外观。'}
+                </p>
+                {status?.image && <p className={css.warning}>{status.image}</p>}
                 {job?.proposal && !job.applied && (
                   <small>以上选项用于下次生成。调整现有提案的画幅，请在下方逐格修改。</small>
                 )}
@@ -538,10 +595,13 @@ export default function AiStudio({
                     key={job.id}
                     proposal={job.proposal}
                     original={chapter.panels}
+                    story={chapter.story}
                     settings={settings}
+                    drawBlocked={Boolean(drawIssue || issue || active)}
                     blocked={blocked || Boolean(adoptedElsewhere)}
                     onEdit={() => setEditing(job)}
                     onDismiss={dismiss}
+                    onDraw={(rows, remove) => startAuto({ resultId: job.resultId!, rows, remove })}
                     onApply={(rows, remove) =>
                       apply(
                         job,

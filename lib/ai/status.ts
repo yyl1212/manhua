@@ -10,8 +10,12 @@ export async function workerStatus(): Promise<AiStatus> {
     rows: [worker],
   } = await pool().query(`
     SELECT heartbeat_at > clock_timestamp() - interval '30 seconds' AS online,
-           paused, storyboard, image FROM ai_worker WHERE singleton
+           paused, storyboard, image,auto_heartbeat_at > clock_timestamp() - interval '30 seconds' AS current FROM ai_worker WHERE singleton
   `)
+  if (worker?.online && !worker.current && !worker.paused) {
+    const reason = '请重启本机 AI 工作进程以启用自动生成。'
+    return { enabled: true, online: false, storyboard: reason, image: reason }
+  }
   if (!worker?.online || worker.paused) {
     const reason = worker?.paused ? recoveryMessage : '请启动本机 AI 工作进程'
     return { enabled: true, online: false, storyboard: reason, image: reason }
@@ -19,10 +23,13 @@ export async function workerStatus(): Promise<AiStatus> {
   return { enabled: true, online: true, storyboard: worker.storyboard, image: worker.image }
 }
 
-export async function cancelJob(id: string): Promise<void> {
+export async function cancelJob(
+  id: string,
+  db: Pick<ReturnType<typeof pool>, 'query'> = pool(),
+): Promise<void> {
   const missing = new AiFailure('NOT_FOUND', '任务不存在', 404)
   if (!uuidPattern.test(id)) throw missing
-  const result = await pool().query(
+  const result = await db.query(
     `
     UPDATE ai_jobs SET
       status=CASE WHEN status='queued' THEN 'canceled' ELSE 'canceling' END,
@@ -32,6 +39,5 @@ export async function cancelJob(id: string): Promise<void> {
   `,
     [id],
   )
-  if (!result.rowCount && !(await pool().query('SELECT 1 FROM ai_jobs WHERE id=$1', [id])).rowCount)
-    throw missing
+  if (!result.rowCount && !(await db.query('SELECT 1 FROM ai_jobs WHERE id=$1', [id])).rowCount) throw missing
 }

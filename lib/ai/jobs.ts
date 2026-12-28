@@ -2,6 +2,7 @@ import { isFrame, validPlan } from '../layout'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { pool } from '../db'
+import type { Chapter } from '../types'
 import { lockChapter } from '../comics'
 import { transaction } from './db'
 import {
@@ -16,7 +17,7 @@ import { check, digest, uuid, text, imageUrl, matchRequest, object, revision } f
 import { snapshot } from './visual'
 
 const selection = `SELECT j.id, j.chapter_id AS "chapterId", j.kind,j.target,j.status,j.created_at AS "createdAt",j.error,
- r.id AS "resultId",r.proposal,(j.snapshot->'image'->>'seed')::bigint::float8 AS seed,
+ r.id AS "resultId",CASE WHEN j.snapshot->>'recipe'='bind-v1' THEN NULL ELSE r.proposal END AS proposal,(j.snapshot->'image'->>'seed')::bigint::float8 AS seed,
  (a.key IS NOT NULL) AS applied,
  (a.next_image IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ai_applications u WHERE u.result_id=r.id AND u.restore)) AS "canRestore"
  FROM ai_jobs j LEFT JOIN ai_results r ON r.job_id=j.id
@@ -34,7 +35,7 @@ export async function getJob(id: string, db: Pick<PoolClient, 'query'> = pool())
   if (!job) throw new AiFailure('NOT_FOUND', '任务不存在', 404)
   return job
 }
-function request(raw: unknown): JobRequest {
+export function jobRequest(raw: unknown): JobRequest {
   const data = object(raw)
   const { kind } = data
   check(kind === 'storyboard' || kind === 'character' || kind === 'panel', '请选择有效的任务')
@@ -44,7 +45,7 @@ function request(raw: unknown): JobRequest {
     'chapterId',
     'revision',
     ...(kind === 'storyboard'
-      ? ['count', 'range', 'frames', 'lead']
+      ? ['count', 'range', 'frames', 'lead', 'discover']
       : ['target', 'reference', 'instruction']),
     ...(kind === 'panel' ? ['stable'] : kind === 'character' ? ['view'] : []),
   ]
@@ -73,6 +74,10 @@ function request(raw: unknown): JobRequest {
       check(validPlan(frames), '请检查所选版式和分页')
       req.frames = frames
     }
+    if (data.discover !== undefined) {
+      check(typeof data.discover === 'boolean', '请检查角色提取设置')
+      if (data.discover) req.discover = true
+    }
     if (data.lead !== undefined) req.lead = uuid(data.lead)
     const range = data.range
     if (range !== undefined) {
@@ -98,6 +103,7 @@ function request(raw: unknown): JobRequest {
   }
   return {
     ...req,
+    identity: true,
     target: kind === 'character' ? uuid(data.target) : text(data.target, 80, true),
     instruction: text(data.instruction ?? '', 500),
     reference: imageUrl(data.reference ?? null),
@@ -105,7 +111,7 @@ function request(raw: unknown): JobRequest {
 }
 
 export async function enqueue(raw: unknown, status: () => Promise<AiStatus>) {
-  const req = request(raw)
+  const req = jobRequest(raw)
   const hash = digest(req)
   const info = await status()
   return transaction(async (db) => {
@@ -117,22 +123,34 @@ export async function enqueue(raw: unknown, status: () => Promise<AiStatus>) {
     }
     const ch = await lockChapter(db, req.chapterId)
     revision(ch.revision, req.revision)
+    if (
+      (await db.query("SELECT 1 FROM ai_comic_runs WHERE chapter_id=$1 AND status='running'", [ch.id]))
+        .rowCount
+    )
+      throw new AiFailure('ACTIVE_RUN', '本话正在自动生成，请等待完成或先停止。', 409)
     const reason = req.kind === 'storyboard' ? info.storyboard : info.image
     if (reason || !info.online || !info.enabled)
       throw new AiFailure('UNAVAILABLE', reason || '请先启动本机 AI 工作进程', 503)
-    const input = await snapshot(db, ch, req)
-    const args = [ch.id, req.kind, req.target ?? '', input.visual]
-    const active = await db.query(
-      `SELECT id FROM ai_jobs WHERE chapter_id=$1 AND kind=$2 AND target=$3 AND digest=$4 AND status IN ('queued','running') FOR UPDATE`,
-      args,
-    )
-    const id = active.rows[0]?.id ?? randomUUID()
-    if (!active.rowCount)
-      await db.query(
-        'INSERT INTO ai_jobs(chapter_id,kind,target,digest,id,snapshot) VALUES ($1,$2,$3,$4,$5,$6)',
-        [...args, id, input],
-      )
+    const id = await queueJob(db, ch, req)
     await db.query('INSERT INTO ai_requests(key,digest,job_id) VALUES ($1,$2,$3)', [req.key, hash, id])
     return getJob(id, db)
   })
+}
+
+// 调用者须先锁章。自动批次不可复用作者手动提交且尚未确认的候选任务。
+export async function queueJob(db: PoolClient, ch: Chapter, req: JobRequest, exclusive = false) {
+  const input = await snapshot(db, ch, req)
+  const args = [ch.id, req.kind, req.target ?? '', input.visual]
+  const active = await db.query(
+    `SELECT id FROM ai_jobs WHERE chapter_id=$1 AND kind=$2 AND target=$3 AND digest=$4 AND status IN ('queued','running') FOR UPDATE`,
+    args,
+  )
+  if (exclusive && active.rowCount) throw new AiFailure('BUSY', '已有相同任务，请先处理当前生成。', 409)
+  const id = active.rows[0]?.id ?? randomUUID()
+  if (!active.rowCount)
+    await db.query(
+      'INSERT INTO ai_jobs(chapter_id,kind,target,digest,id,snapshot) VALUES ($1,$2,$3,$4,$5,$6)',
+      [...args, id, input],
+    )
+  return id
 }

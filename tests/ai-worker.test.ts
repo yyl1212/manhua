@@ -121,6 +121,22 @@ test('本机串行任务、取消和中断恢复', { skip: !process.env.TEST_DAT
     }
   })
 
+  await t.test('工作进程重启会同步结束失败、已中断和已取消的自动批次', async () => {
+    for (const end of ['failed', 'interrupted', 'canceled']) {
+      const job = await enqueue()
+      await db.query('UPDATE ai_jobs SET status=$1 WHERE id=$2', [end, job])
+      const id = randomUUID()
+      await db.query(
+        `INSERT INTO ai_comic_runs(id, chapter_id, digest, revision, status, phase, job_id, total)
+         VALUES ($1,$2,'test',1,'running','storyboard',$3,1)`,
+        [id, chapter.id, job],
+      )
+      await runWorker(AbortSignal.abort(), { providers })
+      const { rows } = await db.query('SELECT status FROM ai_comic_runs WHERE id=$1', [id])
+      assert.equal(rows[0].status, end === 'canceled' ? 'canceled' : 'failed')
+    }
+  })
+
   await t.test('排队时取消，不产生结果，也不影响下一任务', async () => {
     const skipped = await enqueue()
     const next = await enqueue()

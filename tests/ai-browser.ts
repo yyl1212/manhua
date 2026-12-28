@@ -132,7 +132,8 @@ async function check() {
       '雨夜的天文馆前，小机器人阿点举着一颗金色的星星。',
     )
     await button('角色与画风').click()
-    await inside('添加角色').click()
+    await inside('添加角色').waitFor()
+    if (!(await dialog.getByLabel('角色名', { exact: true }).count())) await inside('添加角色').click()
     await dialog.getByLabel('角色名').fill('阿点')
     await dialog
       .getByLabel('外观与特征')
@@ -145,7 +146,9 @@ async function check() {
     await inside('采用这张').click()
     await dialog.getByText(/角色图已更新/).waitFor()
     await inside('AI 生图').click()
-    await inside('阿点').click()
+    const dot = inside(/^(1 · )?阿点$/)
+    if ((await dot.getAttribute('aria-pressed')) !== 'true') await dot.click()
+    assert.equal(await dot.getAttribute('aria-pressed'), 'true')
     await inside('4:3').click()
     await snap('drawing')
     await page.setViewportSize({ width: 390, height: 844 })

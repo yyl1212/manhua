@@ -112,6 +112,7 @@ test(
     await step()
     const portrait = await queued()
     assert.equal(portrait.kind, 'character')
+    assert.equal(portrait.snapshot.compact, undefined)
     assert.equal(portrait.target, actor.id)
     assert.equal((await getSettings(chapterId)).characters[0].image, null)
     await deliver()
@@ -120,6 +121,10 @@ test(
     assert.ok(reference?.startsWith('/api/images/'))
     const first = await queued()
     assert.equal(first.kind, 'panel')
+    assert.equal(first.snapshot.compact?.checkCast, false)
+    assert.equal(first.snapshot.compact?.action, '小枫候车')
+    assert.deepEqual(first.snapshot.compact?.actors, [{ name: '小枫', description: actor.description }])
+    assert.ok(!JSON.stringify(first.snapshot.compact).includes(actor.id))
     assert.deepEqual(first.snapshot.image!.references, [reference])
     await deliver()
     await step()
@@ -139,12 +144,20 @@ test(
       (await db.query('SELECT status FROM ai_jobs WHERE id=$1', [second.id])).rows[0].status,
       'canceled',
     )
-    const resume = { key: randomUUID(), chapterId, revision: state.run!.revision, mode: 'fill' }
+    const resume = {
+      key: randomUUID(),
+      chapterId,
+      revision: state.run!.revision,
+      mode: 'fill',
+      checkCast: true,
+    }
     await assert.rejects(startRun({ ...start, revision: resume.revision, key: randomUUID() }, online))
     await startRun(resume, online)
     assert.equal((await startRun(start, online)).run?.id, initial.run!.id)
     await step()
     assert.equal((await queued()).target, second.target)
+    assert.equal((await queued()).snapshot.compact?.checkCast, true)
+    await assert.rejects(startRun({ ...resume, checkCast: false }, online), { status: 409 })
     await db.query("UPDATE ai_jobs SET status='failed',error='模型错误' WHERE status='queued'")
     await step()
     assert.equal((await readRun(chapterId, 0)).run?.status, 'failed')
@@ -229,6 +242,7 @@ test(
       key: randomUUID(),
       mode: 'proposal',
       resultId,
+      checkCast: true,
       rows: [{ panelId: null, proposalIndex: 0, dialogue: '下一站。' }],
       remove: reviewed.panels.map((p) => p.id),
     }
@@ -236,6 +250,10 @@ test(
     assert.equal(reviewedRun.update?.chapter.panels[0].dialogue, '下一站。')
     assert.deepEqual(reviewedRun.update?.settings.characters, [actor])
     assert.equal((await startRun(request, online)).run?.id, reviewedRun.run?.id)
+    assert.equal((await queued()).kind, 'character')
+    await deliver()
+    await step()
+    assert.equal((await queued()).snapshot.compact?.checkCast, true)
     await stopRun({ id: reviewedRun.run!.id })
 
     // 升级前已生成但尚未采纳的分镜也能先提取人物。
@@ -273,7 +291,9 @@ test(
       topics: [],
       story: '小枫遇到阿亮。小枫独自上车。',
     })
-    await startRun({ ...start, key: randomUUID(), chapterId: duo.id, revision: duo.revision }, online)
+    const pairRun = { ...start, key: randomUUID(), chapterId: duo.id, revision: duo.revision }
+    await assert.rejects(startRun({ ...pairRun, checkCast: 'yes' }, online), { code: 'INVALID_INPUT' })
+    await startRun({ ...pairRun, checkCast: true }, online)
     await deliver({
       ...proposal,
       discovered: [actor, skipped],
@@ -285,7 +305,10 @@ test(
       await deliver()
       await step()
     }
-    const duoShot = (await queued()).snapshot.image!
+    const duoJob = await queued()
+    assert.equal(duoJob.snapshot.compact?.checkCast, true)
+    assert.equal(duoJob.snapshot.compact?.actors.length, 2)
+    const duoShot = duoJob.snapshot.image!
     assert.equal(duoShot.castSheet, true)
     assert.deepEqual(
       duoShot.references,
@@ -293,6 +316,7 @@ test(
     )
     await deliver()
     await step()
+    assert.equal((await queued()).snapshot.compact?.checkCast, true)
     const solo = (await queued()).snapshot.image!
     assert.equal(solo.castSheet, undefined)
     assert.deepEqual(solo.references, [duoShot.references[0]])

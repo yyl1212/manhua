@@ -43,7 +43,11 @@ function localJSON(signal: AbortSignal, payload?: object): Promise<unknown> {
         response.on('data', (chunk: Buffer) => {
           size += chunk.length
           if (size > 256 * 1024) {
-            reject(new AiFailure('LM_TOO_LARGE', '分镜响应过大，请缩短故事或减少格数', 422))
+            reject(
+              payload && !response.complete
+                ? uncertain()
+                : new AiFailure('LM_TOO_LARGE', '分镜响应过大，请缩短故事或减少格数', 422),
+            )
             response.destroy()
             return
           }
@@ -77,24 +81,28 @@ export async function inspectLM(signal = AbortSignal.timeout(4000)) {
   const { models } = object(await localJSON(timeout))
   if (!Array.isArray(models)) throw offline()
   for (const row of models) {
-    const { type, format, loaded_instances: loaded } = object(row)
+    const { type, format, loaded_instances: loaded, capabilities } = object(row)
     if (type !== 'llm' || (format !== 'mlx' && format !== 'gguf') || !Array.isArray(loaded)) continue
     for (const entry of loaded) {
       const instance = object(entry)
       if (instance.id !== model) continue
       const context = object(instance.config).context_length
       if (typeof context !== 'number' || !Number.isSafeInteger(context) || context < 1) throw badReply()
-      return { model, context: Math.min(32768, context) }
+      return { model, context: Math.min(32768, context), vision: object(capabilities).vision === true }
     }
   }
   throw new AiFailure('LM_UNLOADED', '请在 LM Studio 中加载已配置的分镜模型实例', 422)
 }
 
-export async function generateStory(input: StoryInput, signal: AbortSignal): Promise<Proposal> {
+export async function localCompletion(
+  signal: AbortSignal,
+  build: (model: string, context: number, vision: boolean) => object,
+): Promise<string> {
   const limit = AbortSignal.any([signal, AbortSignal.timeout(120_000)])
   try {
-    const { model, context } = await inspectLM(limit)
-    const reply = object(await localJSON(limit, storyboardRequest(input, model, context)))
+    const { model, context, vision } = await inspectLM(limit)
+    const request = build(model, context, vision)
+    const reply = object(await localJSON(limit, request))
     if (reply.model !== model || !Array.isArray(reply.choices) || reply.choices.length !== 1) throw badReply()
     const choice = object(reply.choices[0])
     const message = object(choice.message)
@@ -108,10 +116,15 @@ export async function generateStory(input: StoryInput, signal: AbortSignal): Pro
     )
       throw badReply()
     limit.throwIfAborted()
-    return parseProposal(message.content, input)
+    return message.content
   } catch (error) {
     if (error instanceof AiFailure) throw error
     if (limit.aborted) throw new AiFailure('LM_ABORTED', '本机分镜已取消或超时', 422)
     throw offline()
   }
+}
+
+export async function generateStory(input: StoryInput, signal: AbortSignal): Promise<Proposal> {
+  const result = await localCompletion(signal, (model, context) => storyboardRequest(input, model, context))
+  return parseProposal(result, input)
 }

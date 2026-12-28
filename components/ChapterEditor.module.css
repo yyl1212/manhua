@@ -754,6 +754,33 @@
   height: 7px;
   accent-color: var(--vermillion);
 }
+.castReview {
+  flex-basis: 100%;
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.editor .castReview label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 10px;
+  min-height: 28px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.editor .castReview input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--vermillion);
+}
+.editor .castReview input:focus-visible {
+  outline: 2px solid var(--vermillion);
+  outline-offset: 2px;
+}
 @media (max-width: 500px) {
   .autoRun {
     gap: 9px;

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PoolClient } from 'pg'
 import { pool } from '../db'
-import { migrated, requireLocal } from './db'
+import { migrated, requireLocal, runsInstalled } from './db'
+import { drawCompact } from './compact'
 import { advanceRun } from './auto-run'
 import { recoveryMessage } from './status'
 import { discardCandidate, discardPending, writeCandidate } from './assets'
@@ -106,6 +107,10 @@ async function pause(signal: AbortSignal) {
 
 const validLease = `id=$1 AND generation=$2 AND status='running' AND lease_until>clock_timestamp()`
 
+// 同一语句的时间戳一致。旧进程接手时只会更新旧列，即便上次心跳刚写入也可区分。
+const heartbeat = `heartbeat_at=statement_timestamp(), auto_heartbeat_at=statement_timestamp(),
+  cast_heartbeat_at=statement_timestamp()`
+
 // 半秒检测一次取消。每十秒在未过期的条件下续租，休眠后禁止续回旧租约。
 async function monitor(db: PoolClient, job: Claimed, done: AbortSignal, stop: AbortController) {
   let renewed = Date.now()
@@ -122,9 +127,7 @@ async function monitor(db: PoolClient, job: Claimed, done: AbortSignal, stop: Ab
       return
     }
     if (renew) {
-      await db.query(
-        'UPDATE ai_worker SET heartbeat_at=clock_timestamp(),auto_heartbeat_at=clock_timestamp() WHERE singleton',
-      )
+      await db.query(`UPDATE ai_worker SET ${heartbeat} WHERE singleton`)
       renewed = Date.now()
     }
   }
@@ -140,12 +143,33 @@ async function execute(db: PoolClient, job: Claimed, providers: Providers, shutd
   let proposal: Proposal | null = null
   let error: AiFailure | undefined
   let imageDigest: string | null = null
+  let rendered: JobSnapshot['rendered']
   try {
     signal.throwIfAborted()
     if (job.kind === 'storyboard' && job.snapshot.story) {
       proposal = await providers.generateStory(job.snapshot.story, signal)
     } else if (job.kind !== 'storyboard' && job.snapshot.image) {
-      const jpg = await providers.generateImage(job.snapshot.image, signal)
+      const { image, compact } = job.snapshot
+      let jpg: Buffer
+      if (job.kind === 'panel' && compact?.version === 1) {
+        const result = await drawCompact(image, compact, signal, {
+          draw: providers.generateImage,
+          guard: async () => {
+            const active = await db.query('SELECT 1 FROM ai_jobs WHERE ' + validLease, [
+              job.id,
+              job.generation,
+            ])
+            if (!active.rowCount) {
+              stop.abort()
+              signal.throwIfAborted()
+            }
+          },
+        })
+        jpg = result.jpg
+        rendered = result.rendered
+      } else {
+        jpg = await providers.generateImage(image, signal)
+      }
       signal.throwIfAborted()
       await writeCandidate(resultId, jpg)
       imageDigest = createHash('sha256').update(jpg).digest('hex')
@@ -166,12 +190,13 @@ async function execute(db: PoolClient, job: Claimed, providers: Providers, shutd
       `
       WITH completed AS (
         UPDATE ai_jobs SET status='ready', lease_until=NULL,
+          snapshot=CASE WHEN $6::jsonb IS NULL THEN snapshot ELSE jsonb_set(snapshot,'{rendered}',$6::jsonb) END,
           finished_at=clock_timestamp(), updated_at=clock_timestamp()
         WHERE ${validLease} RETURNING id
       )
       INSERT INTO ai_results(id,job_id,proposal,image_sha256) SELECT $3,id,$4,$5 FROM completed
     `,
-      [job.id, job.generation, resultId, proposal, imageDigest],
+      [job.id, job.generation, resultId, proposal, imageDigest, rendered ?? null],
     )
     if (delivered.rowCount) return
   }
@@ -211,10 +236,11 @@ export async function runWorker(
   // 初版旧表仍可供手工保存使用，但不能领取会写入图片摘要的新任务。
   const compatible =
     (await migrated()) &&
+    (await runsInstalled()) &&
     (
       await pool().query(`
     SELECT 1 FROM pg_attribute
-    WHERE to_regclass('ai_comic_runs') IS NOT NULL AND attrelid=to_regclass('ai_results') AND attname='image_sha256' AND NOT attisdropped
+    WHERE attrelid=to_regclass('ai_results') AND attname='image_sha256' AND NOT attisdropped
   `)
     ).rowCount
   if (!compatible) throw new AiFailure('SCHEMA', '请先运行 npm run ai:migrate', 503)
@@ -234,11 +260,10 @@ export async function runWorker(
     while (!shutdown.aborted) {
       if (Date.now() - checked >= 10_000) {
         const info = await providers.inspectProviders()
-        await db.query(
-          `UPDATE ai_worker SET heartbeat_at=clock_timestamp(),auto_heartbeat_at=clock_timestamp(), storyboard=$1, image=$2
-          WHERE singleton`,
-          [info.storyboard, info.image],
-        )
+        await db.query(`UPDATE ai_worker SET ${heartbeat}, storyboard=$1, image=$2 WHERE singleton`, [
+          info.storyboard,
+          info.image,
+        ])
         checked = Date.now()
       }
       if (shutdown.aborted) break

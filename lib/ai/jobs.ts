@@ -18,6 +18,7 @@ import { snapshot } from './visual'
 
 const selection = `SELECT j.id, j.chapter_id AS "chapterId", j.kind,j.target,j.status,j.created_at AS "createdAt",j.error,
  r.id AS "resultId",CASE WHEN j.snapshot->>'recipe'='bind-v1' THEN NULL ELSE r.proposal END AS proposal,(j.snapshot->'image'->>'seed')::bigint::float8 AS seed,
+ (j.snapshot ? 'rendered') AS compact, j.snapshot->'rendered'->>'castCheck' AS "castCheck",
  (a.key IS NOT NULL) AS applied,
  (a.next_image IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ai_applications u WHERE u.result_id=r.id AND u.restore)) AS "canRestore"
  FROM ai_jobs j LEFT JOIN ai_results r ON r.job_id=j.id

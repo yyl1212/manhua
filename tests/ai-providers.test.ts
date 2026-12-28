@@ -49,7 +49,7 @@ const loaded = {
   ],
 }
 
-function mockLM(t: TestContext, responses: [number, unknown][]) {
+function mockLM(t: TestContext, responses: [number, unknown, boolean?][]) {
   const calls: { options: RequestOptions; body: string }[] = []
   t.mock.method(http, 'request', (options: RequestOptions, callback: (res: Readable) => void) => {
     let body = ''
@@ -60,9 +60,9 @@ function mockLM(t: TestContext, responses: [number, unknown][]) {
       },
       final(done) {
         calls.push({ options, body })
-        const [statusCode, reply] = responses.shift() ?? [500, {}]
+        const [statusCode, reply, complete = true] = responses.shift() ?? [500, {}]
         const res = Readable.from([Buffer.from(JSON.stringify(reply))])
-        Object.assign(res, { statusCode, complete: true, headers: {} })
+        Object.assign(res, { statusCode, complete, headers: {} })
         callback(res)
         done()
       },
@@ -70,6 +70,19 @@ function mockLM(t: TestContext, responses: [number, unknown][]) {
   })
   return calls
 }
+
+test('推理响应超限且尚未接收完整时，不能视为可继续的格式错误', async (t) => {
+  const large = 'x'.repeat(262145)
+  mockLM(t, [
+    [200, loaded],
+    [200, large, false],
+    [200, loaded],
+    [200, large, true],
+  ])
+  const signal = new AbortController().signal
+  await assert.rejects(generateStory(story, signal), { code: 'STOP_UNCERTAIN' })
+  await assert.rejects(generateStory(story, signal), { code: 'LM_TOO_LARGE' })
+})
 
 test('分镜仅传本地代号，不暴露素材 ID，返回后还原角色、场景和发言人', async (t) => {
   const calls = mockLM(t, [
@@ -346,4 +359,20 @@ test('指定主角和版式后，每格按计划构图，首位角色固定，�
   )
   for (const p of result.panels) assert.deepEqual(p.characterRefs, ['private-b', 'private-a'])
   assert.throws(() => parseProposal(JSON.stringify(proposal), { ...story, lead: 'private-b' }), /主角/)
+})
+
+test('本机聊天只使用已加载实例，识别视觉能力并拒绝截断输出', async (t) => {
+  const { localCompletion } = await import('../lib/ai/providers/lm-studio')
+  const calls = mockLM(t, [
+    [200, { models: [{ ...loaded.models[0], capabilities: { vision: true } }] }],
+    [200, { model, choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] }],
+    [200, loaded],
+    [200, { model, choices: [{ finish_reason: 'length', message: { content: 'bad' } }] }],
+  ])
+  const send = () =>
+    localCompletion(new AbortController().signal, (model, context, vision) => ({ model, context, vision }))
+  assert.equal(await send(), 'ok')
+  assert.deepEqual(JSON.parse(calls[1].body), { model, context: 32768, vision: true })
+  await assert.rejects(send(), { code: 'LM_INVALID' })
+  assert.equal(JSON.parse(calls[3].body).vision, false)
 })

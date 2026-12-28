@@ -143,6 +143,7 @@ export async function snapshot(
   let instance: string | undefined
   let targetState: unknown
   const references: string[] = []
+  let compact: JobSnapshot['compact']
   let castSheet = false
   let lead: Profile | undefined
   // 旧任务没有 stable，复核时仍按原配方还原。
@@ -190,6 +191,22 @@ export async function snapshot(
     const actors = spec.characterRefs.map((id) => s.characters.find((p) => p.id === id)!)
     const { speakers, ...visualSpec } = spec
     targetState = { spec: visualSpec, scene, actors, description: panel.description }
+    // 只派生本格可见的文字，原输入和摘要保持不变，以便复核旧候选和合并重复任务。
+    if (req.autoDraw && actors.length && actors.every((a) => a.image)) {
+      compact = {
+        version: 1,
+        checkCast: req.autoDraw.checkCast,
+        actors: actors.map(({ name, description }) => ({ name, description })),
+        action: panel.description,
+        shot: spec.shot,
+        continuity: spec.continuity,
+        scene: scene ? roleText(scene) : '',
+        style: base[1],
+        manga: isManga(frame?.layout),
+        mono,
+        spread: frame?.layout === 'mangaSpread',
+      }
+    }
     castSheet = !!req.identity && actors.length === 2 && actors.every((actor) => !!actor.image)
     if (castSheet)
       base.push(
@@ -253,6 +270,7 @@ export async function snapshot(
       ? characterSeed(lead, s.style, lead.image ? fingerprints[0] : undefined)
       : randomInt(0x100000000)
   return {
+    ...(compact ? { compact } : {}),
     ...(req.identity ? { identity: true } : {}),
     recipe,
     instance,

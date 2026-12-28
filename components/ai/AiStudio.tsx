@@ -28,7 +28,7 @@ import {
 import type { Chapter } from '@/lib/types'
 import type { AutoState } from '@/lib/ai/auto-types'
 import { makeFrames, isManga, comicPages, resizePlan } from '@/lib/layout'
-import { runsUrl } from './AutoRun'
+import { CastReviewOption, runsUrl, type CastOption } from './AutoRun'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
@@ -50,6 +50,7 @@ type Props = {
   index: number
   initialTab: AiTab
   activity: ReturnType<typeof useAiActivity>
+  cast: CastOption
   onAuto: (state: AutoState) => void
   onCommit: (chapter: Chapter, focus?: string) => void
   onConflict: () => void
@@ -65,11 +66,19 @@ const instructions = {
   free: '每格聚焦一个动作。请核对人物位置和故事顺序。',
 }
 
+const castResult = {
+  ok: '角色复核通过',
+  replaced: '复核后已重画',
+  flagged: '角色可能不一致，请人工核对',
+  skipped: '本次跳过了角色复核',
+}
+
 export default function AiStudio({
   chapter,
   index,
   initialTab,
   activity,
+  cast,
   onAuto,
   onCommit,
   onSelect,
@@ -284,6 +293,7 @@ export default function AiStudio({
       const state = await activity.send<AutoState>(runsUrl, {
         chapterId: chapter.id,
         revision: version.revision,
+        checkCast: cast.checkCast || undefined,
         ...(plan ? { mode: 'proposal', ...plan } : { mode: 'story', ...storyboard }),
       })
       onAuto(state)
@@ -702,6 +712,13 @@ export default function AiStudio({
                           {title} · {j.applied ? '曾采纳' : stateText[j.status]}
                         </strong>
                         <small>{new Date(j.createdAt).toLocaleString('zh-CN')}</small>
+                        {j.castCheck === 'flagged' ? (
+                          <span>{castResult.flagged}</span>
+                        ) : j.castCheck ? (
+                          <small>{castResult[j.castCheck]}</small>
+                        ) : j.compact ? (
+                          <small>已精简绘图提示词</small>
+                        ) : null}
                         {j.error && <span>{j.error}</span>}
                       </div>
                       {isActive(j)
@@ -732,6 +749,7 @@ export default function AiStudio({
           </fieldset>
         </div>
         <footer>
+          {tab === 'story' && <CastReviewOption cast={cast} disabled={locked || conflict} />}
           <small role="status">
             {busy || (dirty ? '设定尚未保存。保存后才能采纳候选。' : '采纳只写入草稿，不会更新书架。')}
           </small>

@@ -64,7 +64,27 @@ export type JobKind = 'storyboard' | 'character' | 'panel'
 export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled' | 'failed' | 'interrupted'
 export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const
 export type PortraitView = keyof typeof portraitViews
+export type CompactInput = {
+  version: 1
+  checkCast: boolean
+  actors: Pick<Profile, 'name' | 'description'>[]
+  action: string
+  shot: string
+  continuity: string
+  style: string
+  scene: string
+  manga: boolean
+  mono: boolean
+  spread: boolean
+}
+export type RenderInfo = {
+  prompt: string
+  source: 'model' | 'local'
+  castCheck?: 'ok' | 'replaced' | 'flagged' | 'skipped'
+}
 export type JobRequest = {
+  // 仅供队列内部使用，手动请求不接受此字段。
+  autoDraw?: { checkCast: boolean }
   bind?: true
   discover?: boolean
   identity?: boolean
@@ -83,6 +103,8 @@ export type JobRequest = {
   reference?: string | null
 }
 export type AiJob = {
+  compact?: boolean
+  castCheck?: RenderInfo['castCheck']
   id: string
   chapterId: string
   kind: JobKind
@@ -97,6 +119,8 @@ export type AiJob = {
   seed: number | null
 }
 export type JobSnapshot = {
+  compact?: CompactInput
+  rendered?: RenderInfo
   identity?: boolean
   range?: number[]
   story?: StoryInput

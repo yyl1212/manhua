@@ -68,7 +68,7 @@ export async function migrated(db: Pick<PoolClient, 'query'> = pool()) {
 export async function migrate() {
   await localStorage()
   const parts = await Promise.all(
-    ['001-local-ai', '002-ai-queue', '003-ai-applications', '004-ai-runs'].map((name) =>
+    ['001-local-ai', '002-ai-queue', '003-ai-applications', '004-ai-runs', '005-cast-check'].map((name) =>
       readFile(resolve('migrations', name + '.sql'), 'utf8'),
     ),
   )
@@ -83,6 +83,11 @@ export async function migrate() {
 export async function runsInstalled() {
   const {
     rows: [row],
-  } = await pool().query("SELECT to_regclass('ai_comic_runs') IS NOT NULL AS installed")
+  } = await pool().query(`
+    SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('ai_comic_runs')
+      AND attname='check_cast' AND NOT attisdropped)
+    AND EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('ai_worker')
+      AND attname='cast_heartbeat_at' AND NOT attisdropped) AS installed
+  `)
   return !!row.installed
 }

@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Pool } from 'pg'
+import http from 'node:http'
+import { getJob } from '../lib/ai/jobs'
 import sharp from 'sharp'
 import { createWork, getChapter } from '../lib/comics'
 import { pool } from '../lib/db'
@@ -121,6 +123,25 @@ test('本机串行任务、取消和中断恢复', { skip: !process.env.TEST_DAT
     }
   })
 
+  await t.test('升级后旧进程仍刷新 004 心跳时，不能把它当成支持角色复核的新版进程', async () => {
+    await db.query('ALTER TABLE ai_worker DROP COLUMN cast_heartbeat_at')
+    try {
+      await assert.rejects(runWorker(AbortSignal.abort(), { providers }), { code: 'SCHEMA' })
+    } finally {
+      await migrate()
+    }
+    for (const last of [null, new Date(Date.now() - 1000)]) {
+      await db.query('UPDATE ai_worker SET cast_heartbeat_at=$1', [last])
+      await db.query(
+        'UPDATE ai_worker SET heartbeat_at=clock_timestamp(), auto_heartbeat_at=clock_timestamp()',
+      )
+      const status = await workerStatus()
+      assert.equal(status.online, false)
+      assert.match(status.image!, /重启/)
+    }
+    await db.query('UPDATE ai_worker SET heartbeat_at=NULL, cast_heartbeat_at=NULL')
+  })
+
   await t.test('工作进程重启会同步结束失败、已中断和已取消的自动批次', async () => {
     for (const end of ['failed', 'interrupted', 'canceled']) {
       const job = await enqueue()
@@ -155,6 +176,52 @@ test('本机串行任务、取消和中断恢复', { skip: !process.env.TEST_DAT
     assert.deepEqual((await state(next)).proposal, answer)
     assert.equal((await state(next)).image_sha256, null)
     await assert.rejects(runWorker(controller.signal, { providers }), { code: 'WORKER_BUSY' })
+  })
+
+  await t.test('自动画格离线降级后只在私有快照记录实际绘图提示，手动任务仍用旧输入', async (t) => {
+    const calls = t.mock.method(http, 'request', () => {
+      throw new AiFailure('LM_OFFLINE', '测试本机离线')
+    })
+    const captured: string[] = []
+    t.mock.method(providers, 'generateImage', async (input: { prompt: string }) => {
+      captured.push(input.prompt)
+      return jpg
+    })
+    const snapshot: JobSnapshot = {
+      recipe: 'test',
+      visual: 'test',
+      image: { prompt: '完整输入', seed: 34, ratio: '4:3', references: ['/api/images/star-1'] },
+      compact: {
+        version: 1,
+        checkCast: false,
+        actors: [{ name: '小星', description: '金色小星星' }],
+        action: '小星飞回了夜空',
+        shot: '全景',
+        scene: '',
+        style: '',
+        continuity: '',
+        manga: false,
+        spread: false,
+        mono: false,
+      },
+    }
+    const id = randomUUID()
+    await db.query(
+      "INSERT INTO ai_jobs(id,chapter_id,kind,target,snapshot,digest) VALUES ($1,$2,'panel',$3,$4,$5)",
+      [id, chapter.id, chapter.panels[0].id, snapshot, id],
+    )
+    await waitFor(id, 'ready')
+    const old = await enqueue(true)
+    await waitFor(old, 'ready')
+    assert.match(captured[0], /小星飞回了夜空/)
+    assert.equal(captured[1], '星')
+    assert.equal(calls.mock.callCount(), 1)
+    const saved = (await db.query('SELECT snapshot FROM ai_jobs WHERE id=$1', [id])).rows[0].snapshot
+    assert.equal(saved.image.prompt, '完整输入')
+    assert.equal(saved.rendered.prompt, captured[0])
+    const visible = await getJob(id)
+    assert.equal(visible.compact, true)
+    assert.doesNotMatch(JSON.stringify(visible), /小星飞回了夜空|完整输入/)
   })
 
   await t.test('运行中取消后先等模型停止，再调度下一格，迟到结果不落库', async () => {

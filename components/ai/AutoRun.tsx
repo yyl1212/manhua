@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Check, LoaderCircle, RefreshCw, Sparkles, StopCircle } from 'lucide-react'
 import type { AutoState } from '@/lib/ai/auto-types'
 import { api, problem } from './activity'
@@ -10,6 +10,7 @@ export function useAutoRun(id: string, revision: number, enabled: boolean) {
   const [state, setState] = useState<AutoState>()
   const [issue, setIssue] = useState('')
   const [stopping, setStopping] = useState(false)
+  const [checkCast, setCheckCast] = useState(false)
   const sequence = useRef(0)
   const running = state?.run?.status === 'running'
 
@@ -68,7 +69,32 @@ export function useAutoRun(id: string, revision: number, enabled: boolean) {
     }
   }
 
-  return { state, running, accept, stop, stopping, issue, refresh }
+  return { state, running, accept, stop, stopping, issue, refresh, cast: { checkCast, setCheckCast } }
+}
+
+export type CastOption = ReturnType<typeof useAutoRun>['cast']
+
+export function CastReviewOption({ cast, disabled }: { cast: CastOption; disabled: boolean }) {
+  const hint = useId()
+  return (
+    <div className={css.castReview}>
+      <label>
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={cast.checkCast}
+          onChange={(event) => cast.setCheckCast(event.target.checked)}
+          aria-describedby={hint}
+        />
+        本机复核角色
+      </label>
+      <small id={hint}>
+        {cast.checkCast
+          ? '本机 LM Studio 比对定稿和新图的缩略图。角色重复或混用时，每格最多重画一次。视觉模型不可用时跳过。'
+          : '自动绘制会精简提示词。勾选后可用本机视觉模型检查角色。'}
+      </small>
+    </div>
+  )
 }
 
 type Props = {
@@ -133,6 +159,7 @@ export function AutoRunBar({ auto, revision, missing, disabled, onFill }: Props)
         )}
         {running && run && <progress aria-label="已生成画格" value={run.done} max={run.total || 1} />}
       </div>
+      {!running && missing > 0 && <CastReviewOption cast={auto.cast} disabled={disabled} />}
       {issue && (
         <button className={css.button} onClick={auto.refresh}>
           <RefreshCw />

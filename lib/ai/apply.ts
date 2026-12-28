@@ -166,7 +166,7 @@ export async function applyResult(resultId: string, raw: unknown, onApply?: OnAp
           },
           true,
         )
-        if (now.visual !== input.visual) stale()
+        if (now.visual !== input.visual || (input.compact && now.image?.seed !== input.image?.seed)) stale()
       }
       if (isImage) {
         const settings = await loadSettings(db, ch)

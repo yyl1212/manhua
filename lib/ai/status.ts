@@ -10,7 +10,8 @@ export async function workerStatus(): Promise<AiStatus> {
     rows: [worker],
   } = await pool().query(`
     SELECT heartbeat_at > clock_timestamp() - interval '30 seconds' AS online,
-           paused, storyboard, image,auto_heartbeat_at > clock_timestamp() - interval '30 seconds' AS current FROM ai_worker WHERE singleton
+           paused, storyboard, image, cast_heartbeat_at = heartbeat_at AS current
+    FROM ai_worker WHERE singleton
   `)
   if (worker?.online && !worker.current && !worker.paused) {
     const reason = '请重启本机 AI 工作进程以启用自动生成。'

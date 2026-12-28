@@ -45,7 +45,7 @@ function blankPanels(ch: Chapter, settings: AiSettings) {
 }
 
 // 仅安排下一项，每次从已提交的草稿读取定稿和出场表。已配图画格永远不列入。
-async function schedule(db: PoolClient, id: string, ch: Chapter, settings: AiSettings) {
+async function schedule(db: PoolClient, id: string, ch: Chapter, settings: AiSettings, checkCast: boolean) {
   const blanks = blankPanels(ch, settings)
   const roles = new Set(
     settings.specs.filter((s) => blanks.some((p) => p.id === s.panelId)).flatMap((s) => s.characterRefs),
@@ -60,6 +60,7 @@ async function schedule(db: PoolClient, id: string, ch: Chapter, settings: AiSet
       ? { kind: 'character', target: actor.id, view: 'angle' }
       : { kind: 'panel', target: blanks[0].id, stable: true }),
   })
+  if (req.kind === 'panel') req.autoDraw = { checkCast }
   const job = await queueJob(db, ch, req, true)
   await db.query('UPDATE ai_comic_runs SET job_id=$2,phase=$3,position=$4 WHERE id=$1', [
     id,
@@ -75,6 +76,7 @@ async function insertRun(
   hash: string,
   ch: Chapter,
   settings: AiSettings,
+  checkCast: boolean,
   story?: JobRequest,
 ) {
   const active = await db.query("SELECT 1 FROM ai_comic_runs WHERE chapter_id=$1 AND status='running'", [
@@ -84,11 +86,11 @@ async function insertRun(
   const total = story && !story.bind ? story.count! : blankPanels(ch, settings).length
   const job = story ? await queueJob(db, ch, story, true) : null
   await db.query(
-    `INSERT INTO ai_comic_runs(id,chapter_id,digest,revision,status,phase,total,job_id)
-    VALUES($1,$2,$3,$4,'running',$5,$6,$7)`,
-    [id, ch.id, hash, ch.revision, story ? 'storyboard' : 'panel', total, job],
+    `INSERT INTO ai_comic_runs(id,chapter_id,digest,revision,status,phase,total,job_id,check_cast)
+    VALUES($1,$2,$3,$4,'running',$5,$6,$7,$8)`,
+    [id, ch.id, hash, ch.revision, story ? 'storyboard' : 'panel', total, job, checkCast],
   )
-  if (!story) await schedule(db, id, ch, settings)
+  if (!story) await schedule(db, id, ch, settings, checkCast)
 }
 
 // 旧稿或旧版提案没有绑定任何角色时，只分析出场表，不重新拆格。
@@ -114,12 +116,14 @@ export async function startRun(raw: unknown, status: () => Promise<AiStatus>): P
   const input = object(raw)
   const id = uuid(input.key),
     chapterId = uuid(input.chapterId)
-  const { mode } = input
+  const { mode, checkCast = false } = input
+  check(typeof checkCast === 'boolean', '请检查本机复核选项。')
   check(mode === 'story' || mode === 'proposal' || mode === 'fill', '请选择生成方式。')
   const allowed = [
     'chapterId',
     'revision',
     'mode',
+    'checkCast',
     'key',
     ...(mode === 'story'
       ? ['count', 'range', 'frames', 'lead']
@@ -166,6 +170,7 @@ export async function startRun(raw: unknown, status: () => Promise<AiStatus>): P
           hash,
           next.chapter,
           next.settings,
+          checkCast,
           legacy ? bindingRequest(next.chapter, id, info) : undefined,
         )
       },
@@ -198,7 +203,7 @@ export async function startRun(raw: unknown, status: () => Promise<AiStatus>): P
       } else if (settings.specs.every((s) => !s.characterRefs.length)) {
         story = bindingRequest(ch, id, info)
       }
-      await insertRun(db, id, hash, ch, settings, story)
+      await insertRun(db, id, hash, ch, settings, checkCast, story)
     })
   }
   return readRun(chapterId, since, id)
@@ -230,6 +235,7 @@ type Pending = {
   job_id: string | null
   revision: number
   phase: AutoRun['phase']
+  check_cast: boolean
   bind: boolean
   result_id: string | null
   proposal: Proposal | null
@@ -243,7 +249,7 @@ export async function advanceRun() {
   const {
     rows: [r],
   } = await pool().query<Pending>(`
-    SELECT a.id,a.chapter_id,a.job_id,a.phase,a.revision,j.status,j.error,(j.snapshot->>'recipe'='bind-v1') AS bind,v.id AS result_id,v.proposal
+    SELECT a.id,a.chapter_id,a.job_id,a.phase,a.revision,a.check_cast,j.status,j.error,(j.snapshot->>'recipe'='bind-v1') AS bind,v.id AS result_id,v.proposal
     FROM ai_comic_runs a LEFT JOIN ai_jobs j ON j.id=a.job_id LEFT JOIN ai_results v ON v.job_id=a.job_id
     WHERE a.status='running' AND (a.job_id IS NULL OR j.status NOT IN ('queued','running','canceling'))
     ORDER BY a.created_at LIMIT 1`)
@@ -262,7 +268,7 @@ export async function advanceRun() {
       await transaction(async (db) => {
         const ch = await lockChapter(db, r.chapter_id)
         await confirm(db, ch)
-        await schedule(db, r.id, ch, await loadSettings(db, ch))
+        await schedule(db, r.id, ch, await loadSettings(db, ch), r.check_cast)
       })
       return
     }

@@ -343,6 +343,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
         auto.accept(
           await activity.send<AutoState>(runsUrl, {
             mode: 'fill',
+            checkCast: auto.cast.checkCast || undefined,
             chapterId: version.id,
             revision: version.revision,
           }),
@@ -790,6 +791,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
           index={index}
           initialTab={ai}
           activity={activity}
+          cast={auto.cast}
           onAuto={(state) => {
             auto.accept(state)
             setIndex(0)

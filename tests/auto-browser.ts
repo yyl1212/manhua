@@ -105,7 +105,22 @@ async function check() {
     const stateURL = '/api/ai/runs?chapterId=' + id + '&since=0'
     const initial: AiSettings = await (await get(chapterURL + '/ai-settings')).json()
     assert.equal(initial.characters.length, 0)
+    const checkCast = { name: '本机复核角色', exact: true }
+    const fillCheck = page.getByRole('checkbox', checkCast)
+    const storyCheck = dialog.getByRole('checkbox', checkCast)
+    assert.equal(await fillCheck.isChecked(), false, '未勾选时不应自动复核角色')
+    await fillCheck.check()
     await button('AI 分镜').click()
+    assert.equal(await storyCheck.isChecked(), true)
+    await storyCheck.uncheck()
+    await dialog.getByRole('button', { name: '返回编辑' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await fillCheck.isChecked(), false)
+    await button('AI 分镜').click()
+    await storyCheck.check()
+    await page.setViewportSize(mobile)
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await page.setViewportSize(desktop)
     await dialog.getByLabel('目标格数').selectOption('4')
     await dialog.getByRole('button', { name: '日漫四格', exact: true }).click()
     await dialog.getByLabel('成品颜色').selectOption('color')
@@ -122,6 +137,7 @@ async function check() {
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/ai/runs')),
       generate.click(),
     ])
+    assert.equal(response.request().postDataJSON().checkCast, true)
     assert.ok(confirmed, '一键替换无图草稿前需要作者确认')
     const initialRun = await response.json()
     assert.ok(response.ok(), initialRun.error || '漫画生成启动失败')
@@ -192,6 +208,8 @@ async function check() {
       assert.deepEqual(spec?.characterRefs, [actor.id])
       const job = jobs.find((j) => j.kind === 'panel' && j.target === panel.id)
       assert.ok(job && panel.image)
+      assert.ok(job.compact && job.castCheck, '已勾选时应记录角色复核状态，且不向页面公开提示词')
+      assert.ok(!('rendered' in job) && !('prompt' in job))
       assert.equal(job.seed, expected, '画格种子必须由同一份角色设定、画风和定稿图片计算')
       const bytes = await keep(job, panel.image, 'panel-' + (i + 1) + '.jpg', imageSizes[ratio])
       images.push({ ...bytes, description: panel.description, dialogue: panel.dialogue, shot: spec?.shot })
@@ -211,6 +229,11 @@ async function check() {
         2,
       ),
     )
+    await page.getByRole('button', { name: /^任务记录/ }).click()
+    await dialog.getByText(/角色复核通过|复核后已重画|角色可能不一致|跳过了角色复核/).nth(3).waitFor()
+    await snap('reviews')
+    await dialog.getByRole('button', { name: '返回编辑' }).click()
+    await dialog.waitFor({ state: 'hidden' })
     await button('预览').click()
     const preview = page.getByRole('dialog')
     const sheet = preview.locator('[data-manga-page]')

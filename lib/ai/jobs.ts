@@ -19,6 +19,7 @@ import { snapshot } from './visual'
 const selection = `SELECT j.id, j.chapter_id AS "chapterId", j.kind,j.target,j.status,j.created_at AS "createdAt",j.error,
  r.id AS "resultId",CASE WHEN j.snapshot->>'recipe'='bind-v1' THEN NULL ELSE r.proposal END AS proposal,(j.snapshot->'image'->>'seed')::bigint::float8 AS seed,
  (j.snapshot ? 'rendered') AS compact,
+ (j.snapshot->'image'->'sceneAnchor' IS NOT NULL) AS "sceneReference",
  CASE WHEN j.snapshot->'rendered'->>'castCheck' IN ('ok','replaced','flagged','skipped')
    THEN j.snapshot->'rendered'->>'castCheck' END AS "castCheck",
  CASE WHEN j.snapshot->'rendered'->>'castIssue' IN

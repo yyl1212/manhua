@@ -16,6 +16,8 @@ import { checkFormalImages } from './assets'
 import { defaultStyle, loadSettings } from './settings'
 import { readSpecs, storeSpecs } from './panels'
 import { check, digest, stale } from './validate'
+import { styleDirection, styleNotes, type ArtStyle } from './art-style'
+import { findSceneAnchor, isSceneCut, sceneSource } from './scene-anchor'
 
 const roleText = ({ name, description }: Profile) => name + (description ? '，' + description : '')
 const storyRole = ({ id, name, description }: Profile) => ({ id, name, description })
@@ -35,8 +37,10 @@ export function mangaDirection(color: boolean, spread: boolean) {
 }
 
 // 主角的外观、定稿内容和画风相同，跨格、跨话、换配角也沿用相同的起始噪声种子。
-export function characterSeed(actor: Profile, style: string, fingerprint?: string) {
-  return Number.parseInt(digest([actor.name, actor.description, style, fingerprint]).slice(0, 8), 16)
+export function characterSeed(actor: Profile, style: string, fingerprint?: string, artStyle?: ArtStyle) {
+  const medium =
+    artStyle && artStyle !== 'auto' ? JSON.stringify([artStyle, styleNotes(artStyle, style)]) : style
+  return Number.parseInt(digest([actor.name, actor.description, medium, fingerprint]).slice(0, 8), 16)
 }
 
 export function identityGuide(actors: Profile[]) {
@@ -50,12 +54,12 @@ export function identityGuide(actors: Profile[]) {
   return cast + ' ' + lock
 }
 
-function subjectGuide(actors: Profile[], mono: boolean) {
+function subjectGuide(actors: Profile[], mono: boolean, explicit: boolean) {
   const count =
     actors.length === 1
       ? 'One subject only. Show this character exactly once.'
       : 'Two separate subjects, one of each. Keep faces, hair, markings, clothing and limbs distinct. Each reference belongs only to its named subject. No duplicates, bystanders or background figures.'
-  const palette = mono ? 'ink values' : 'color palette'
+  const palette = mono ? (explicit ? 'tonal values' : 'ink values') : 'color palette'
   return (
     count +
     ' Match each face, silhouette, body proportions, ' +
@@ -68,9 +72,8 @@ function subjectGuide(actors: Profile[], mono: boolean) {
 export function sceneHistory(panels: Panel[], specs: PanelSpec[], target: PanelSpec) {
   const start = panels.findIndex((p) => p.id === target.panelId)
   const prior: string[] = []
-  const cut = /^\s*换景\s*(?:至|到|[：:])/u
   for (let i = start - 1; i >= 0 && prior.length < 4; i--) {
-    if (cut.test(specs[i + 1].continuity) || cut.test(panels[i + 1].description)) break
+    if (isSceneCut(panels[i + 1].description, specs[i + 1].continuity)) break
     const panel = panels[i]
     const spec = specs[i]
     if (
@@ -88,6 +91,18 @@ export function sceneHistory(panels: Panel[], specs: PanelSpec[], target: PanelS
   return prior.reverse()
 }
 
+async function referenceFingerprints(db: PoolClient, references: string[]) {
+  await checkFormalImages(db, references)
+  const fingerprints: string[] = []
+  for (const url of references) {
+    const bytes = await readImage(url).catch(() => {
+      throw new AiFailure('REFERENCE', '缺少参考图，请重新选择。', 422)
+    })
+    fingerprints.push(createHash('sha256').update(bytes).digest('hex'))
+  }
+  return fingerprints
+}
+
 // 生成与采纳共用同一个输入构造器。对白与普通换图不参与画面匹配。
 export async function snapshot(
   db: PoolClient,
@@ -96,9 +111,14 @@ export async function snapshot(
   reviewing = false,
 ): Promise<JobSnapshot> {
   const s = await loadSettings(db, ch)
+  // 旧稿不加默认编号，保留原提示、种子、任务合并和候选校验。
+  const mode = s.artStyle === 'auto' ? undefined : s.artStyle
+  const live = mode === 'live'
+  const notes = mode ? styleNotes(mode, s.style) : s.style
   if (req.kind === 'storyboard') {
     if (req.bind) {
       const story: StoryInput = {
+        ...(mode ? { artStyle: mode } : {}),
         bind: ch.panels.map((panel) => panel.description),
         ...(!s.characters.length ? { discover: true } : {}),
         characters: s.characters.map(storyRole),
@@ -130,12 +150,15 @@ export async function snapshot(
     }
     const discover = req.discover && !s.characters.length
     let style = s.style
-    if (req.frames && isManga(req.frames[0].layout) && s.style === defaultStyle) {
+    if (mode)
+      style = styleDirection(mode, s.style, !!req.frames?.every((f) => isManga(f.layout) && !f.manga?.color))
+    else if (req.frames && isManga(req.frames[0].layout) && s.style === defaultStyle) {
       if (!req.frames.some((f) => f.manga?.color))
         style = '黑白日式漫画，墨线与网点，清晰构图，统一角色造型。'
       else if (discover) style = '日式漫画，按各格指定颜色作画，保持人物造型和原文配色。'
     }
     const story: StoryInput = {
+      ...(mode ? { artStyle: mode } : {}),
       ...(discover ? { discover: true } : {}),
       frames: req.frames,
       lead: req.lead,
@@ -158,11 +181,16 @@ export async function snapshot(
       ? (ch.panels.find((_, i) => s.specs[i]?.characterRefs.includes(req.target!)) ?? ch.panels[0])?.frame
       : undefined
   const frame = targetPanel?.frame ?? portraitFrame
-  const mono = isManga(frame?.layout) && !frame?.manga?.color
-  const base = [
-    'A single wordless comic illustration. No captions, lettering, speech bubbles or split panels.',
-    isManga(frame?.layout) && (mono || req.identity) && s.style === defaultStyle ? '' : s.style,
-  ]
+  const mono = mode === 'manga' || (isManga(frame?.layout) && !frame?.manga?.color)
+  const base = mode
+    ? [
+        'One wordless scene. No captions, lettering, speech bubbles or split panels.',
+        styleDirection(mode, s.style, mono),
+      ]
+    : [
+        'A single wordless comic illustration. No captions, lettering, speech bubbles or split panels.',
+        isManga(frame?.layout) && (mono || req.identity) && s.style === defaultStyle ? '' : s.style,
+      ]
   let ratio: Ratio = '1:1'
   let original: string | null = null
   let instance: string | undefined
@@ -171,6 +199,10 @@ export async function snapshot(
   let compact: JobSnapshot['compact']
   let castSheet = false
   let lead: Profile | undefined
+  let sceneKey: string | undefined
+  let sceneAnchor: Awaited<ReturnType<typeof findSceneAnchor>>
+  let source: string | undefined
+  let fingerprints: string[] | undefined
   // 旧任务没有 stable，复核时仍按原配方还原。
   const stable = req.kind === 'panel' && !reviewing ? (req.stable ?? true) : req.stable
   if (req.kind === 'character') {
@@ -182,7 +214,11 @@ export async function snapshot(
       front: 'front view facing the camera',
       side: 'side profile facing right',
     }[req.view ?? 'angle']
-    if (isManga(portraitFrame?.layout)) base.push(mangaMedium(!mono))
+    if (!mode && isManga(portraitFrame?.layout)) base.push(mangaMedium(!mono))
+    if (live)
+      base.push(
+        'Studio casting photograph. Portray a human as a fictional actor with natural skin and hair. Portray a fantasy creature as a physical puppet with tactile fabric or a practical model. Show only the specified subject.',
+      )
     base.push(
       'One character only. Full body, ' + view + ', clear silhouette against a plain light background.',
       roleText(actor),
@@ -209,17 +245,35 @@ export async function snapshot(
     instance = row.instance
     ratio = spec.ratio
     original = panel.image
-    if (isManga(panel.frame?.layout)) {
+    if (mode && isManga(panel.frame?.layout)) {
+      base.push(
+        'One unframed scene, keep the focal point clear of the upper right corner.' +
+          (panel.frame?.layout === 'mangaSpread' ? ' Keep important faces away from the centre fold.' : ''),
+      )
+    } else if (isManga(panel.frame?.layout)) {
       base.push(mangaDirection(!!panel.frame?.manga?.color, panel.frame?.layout === 'mangaSpread'))
     }
     const scene = s.scenes.find((p) => p.id === spec.sceneRef)
     const actors = spec.characterRefs.map((id) => s.characters.find((p) => p.id === id)!)
+    for (const actor of actors) if (actor.image) references.push(actor.image)
+    if (live && actors.length) {
+      base.push(
+        'Use the same fictional cast, physical materials, wardrobe and set. Follow the new camera angle, expressions and gestures.',
+      )
+      if (stable && !req.reference && actors.every((a) => a.image)) {
+        fingerprints = await referenceFingerprints(db, references)
+        sceneKey = digest({ mode, style: notes, mono, scene, cast: actors, fingerprints })
+        source = sceneSource(panel, spec)
+        sceneAnchor = await findSceneAnchor(db, ch, s.specs, spec, sceneKey)
+      }
+    }
     const { speakers, ...visualSpec } = spec
     targetState = { spec: visualSpec, scene, actors, description: panel.description }
     // 保留原视觉摘要，继续与手动任务去重。新版自动绘制的前格输入另行复核。
     if (req.autoDraw && actors.length && actors.every((a) => a.image)) {
       compact = {
         version: 2,
+        ...(mode ? { artStyle: mode } : {}),
         prior: sceneHistory(ch.panels, s.specs, spec),
         checkCast: req.autoDraw.checkCast,
         actors: actors.map(({ name, description }) => ({ name, description })),
@@ -227,7 +281,7 @@ export async function snapshot(
         shot: spec.shot,
         continuity: spec.continuity,
         scene: scene ? roleText(scene) : '',
-        style: base[1],
+        style: mode ? notes : base[1],
         manga: isManga(frame?.layout),
         mono,
         spread: frame?.layout === 'mangaSpread',
@@ -237,22 +291,27 @@ export async function snapshot(
     if (castSheet)
       base.push(
         'Use exactly the two separate characters in the reference. Keep their individual features and ' +
-          (mono ? 'ink values.' : 'colors.'),
+          (mono ? (mode ? 'tonal values.' : 'ink values.') : 'colors.'),
       )
+    let refIndex = 0
     for (const [i, actor] of actors.entries()) {
-      if (actor.image) references.push(actor.image)
+      if (sceneAnchor) {
+        base.push((i ? 'Subject B' : 'Subject A') + ' — ' + roleText(actor))
+        continue
+      }
       if (castSheet) {
         base.push((i ? 'Right' : 'Left') + ' — ' + roleText(actor))
         continue
       }
       const binding = req.identity ? 'Subject ' + (i === 0 ? 'A' : 'B') + ' — ' : ''
       base.push(
-        binding + (actor.image ? 'Reference ' + references.length + ' — ' : 'Character — ') + roleText(actor),
+        binding + (actor.image ? 'Reference ' + ++refIndex + ' — ' : 'Character — ') + roleText(actor),
       )
     }
     if (actors.length && stable !== undefined) {
       lead = actors[0]
-      if (!castSheet) base.push(req.identity ? subjectGuide(actors, mono) : identityGuide(actors))
+      if (!castSheet)
+        base.push(req.identity || mode ? subjectGuide(actors, mono, !!mode) : identityGuide(actors))
     }
     if (scene) base.push('场景：' + roleText(scene))
     if (castSheet) base.push('本格动作：' + panel.description)
@@ -272,28 +331,27 @@ export async function snapshot(
   }
   check(references.length <= 2, '最多使用两张参考图，请减少角色参考或附加图片')
   if (req.instruction) base.push(req.instruction)
+  fingerprints ??= await referenceFingerprints(db, references)
+  if (sceneAnchor)
+    base.push(
+      'Next shot in the same location. Preserve the actors, wardrobe, set and lighting from the reference. Follow this shot’s new expressions and action.',
+    )
   const prompt = base.filter(Boolean).join('\n')
   check(prompt.length <= 6000, '请精简角色、镜头与场景描述')
-  await checkFormalImages(db, references)
-  const fingerprints: string[] = []
-  for (const url of references) {
-    const bytes = await readImage(url).catch(() => {
-      throw new AiFailure('REFERENCE', '缺少参考图，请重新选择。', 422)
-    })
-    fingerprints.push(createHash('sha256').update(bytes).digest('hex'))
-  }
   const recipe = 'draw-things-26.1128.0-klein4b-q6p-4steps-cfg1-v1'
   const image = {
     prompt,
     ratio,
     references,
     fingerprints,
+    ...(sceneKey ? { sceneKey, sceneSource: source } : {}),
+    ...(sceneAnchor ? { sceneAnchor } : {}),
     ...(castSheet ? { castSheet: true as const } : {}),
   }
-  const visual = digest({ recipe, instance, targetState, image, stable })
+  const visual = digest({ recipe, instance, targetState, image, stable, ...(mode ? { artStyle: mode } : {}) })
   const seed =
     stable && lead
-      ? characterSeed(lead, s.style, lead.image ? fingerprints[0] : undefined)
+      ? characterSeed(lead, s.style, lead.image ? fingerprints[0] : undefined, mode)
       : randomInt(0x100000000)
   return {
     ...(compact ? { compact } : {}),

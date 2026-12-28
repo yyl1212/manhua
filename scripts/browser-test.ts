@@ -56,7 +56,8 @@ async function run() {
   await access('.next/BUILD_ID')
   process.umask(0o077)
   const four = process.argv.includes('--four')
-  const auto = process.argv.includes('--auto')
+  const live = process.argv.includes('--live')
+  const auto = live || process.argv.includes('--auto')
   const withAI = auto || four || process.argv.includes('--ai')
   const testFile = auto
     ? 'tests/auto-browser.ts'
@@ -117,6 +118,7 @@ async function run() {
       ...process.env,
       APP_ORIGIN: origin,
       STUDIO_TEST_PASSWORD: password,
+      STUDIO_TEST_LIVE: live ? '1' : undefined,
       DATABASE_URL: undefined,
       STUDIO_LM_TOKEN: undefined,
     })

@@ -3,13 +3,15 @@ import type { PoolClient } from 'pg'
 import { lockChapter } from '../comics'
 import type { Chapter, Panel } from '../types'
 import { imageExists } from '../images'
+import { defaultStyle, isArtStyle } from './art-style'
 import { transaction } from './db'
 import { checkFormalImages } from './assets'
 import { readSpecs, storeSpecs } from './panels'
 import { ratios, type AiSettings, type PanelSpec, type Profile, type World, type Ratio } from './types'
 import { check, object, revision, text, uuid, imageUrl, digest } from './validate'
 
-export const defaultStyle = '纸本水粉漫画，深蓝线条，靛蓝与暖黄色为主，清晰构图，统一角色造型。'
+export { defaultStyle }
+
 export async function loadSettings(db: PoolClient, ch: Chapter, history = false): Promise<AiSettings> {
   const { rows } = await db.query<{ content: World; previous: string }>(
     `
@@ -80,11 +82,14 @@ function panelSpec(value: unknown, world: World): PanelSpec {
 }
 
 export async function saveWorld(db: PoolClient, ch: Chapter, settings: AiSettings) {
-  const content: World = { style: settings.style, characters: settings.characters, scenes: settings.scenes }
-  const { rows } = await db.query(
+  const { rows } = await db.query<{ id: string; content: World }>(
     'SELECT p.id,p.content FROM ai_chapter_settings s JOIN ai_profiles p ON s.profile_id=p.id WHERE s.chapter_id=$1',
     [ch.id],
   )
+  // 旧客户端省略编号时沿用本话画风。显式选择自动时恢复旧版 JSON 形状。
+  const artStyle = settings.artStyle ?? rows[0]?.content.artStyle
+  const content: World = { style: settings.style, characters: settings.characters, scenes: settings.scenes }
+  if (artStyle && artStyle !== 'auto') content.artStyle = artStyle
   let id = rows[0]?.id
   if (!id || digest(rows[0].content) !== digest(content)) {
     id = randomUUID()
@@ -117,7 +122,10 @@ export function saveSettings(id: string, value: unknown) {
     const ch = await lockChapter(db, uuid(id))
     revision(ch.revision, input.revision)
     const raw = object(input.settings)
+    const { artStyle } = raw
+    check(artStyle === undefined || isArtStyle(artStyle), '请选择支持的画风')
     const world = {
+      artStyle,
       style: text(raw.style, 500),
       characters: profiles(raw.characters, true),
       scenes: profiles(raw.scenes, false),

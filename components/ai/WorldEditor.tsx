@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Crop, ImagePlus, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { artStyles } from '@/lib/ai/art-style'
 import type { AiSettings, Profile, World } from '@/lib/ai/types'
 import type { Panel } from '@/lib/types'
 import ReferenceCrop from './ReferenceCrop'
@@ -93,14 +94,6 @@ export function ReferencePicker({
   )
 }
 
-const styles = {
-  日式黑白: '黑白日漫，利落的黑色墨线，清晰的黑白块面与细密网点，背景适当留白。',
-  少年漫画: '少年漫画，强烈明暗对比，动态透视，夸张而有力的动作和表情。',
-  少女漫画: '少女漫画，纤细富有变化的笔触，柔和渐变网点，点缀花瓣与光斑。',
-  青年漫画: '青年漫画，写实比例和建筑细节，电影分镜，明暗交错的排线。',
-  日常治愈: '日常喜剧漫画，清爽的线条，柔和圆润的造型，轻松生动的表情。',
-  日式彩漫: '日式彩色漫画，干净轮廓，赛璐璐上色，明亮协调的色块和阴影。',
-}
 type WorldProps = {
   settings: AiSettings
   panels: Panel[]
@@ -133,6 +126,7 @@ export default function WorldEditor({
       return
     change({
       ...settings,
+      artStyle: world.artStyle ?? 'auto',
       style: world.style,
       characters: world.characters,
       scenes: world.scenes,
@@ -195,46 +189,13 @@ export default function WorldEditor({
             </option>
             {library.map((world, i) => (
               <option key={world.version} value={i}>
-                第 {world.number} 话 · {world.chapterTitle} · {world.version.slice(0, 6)}
+                第 {world.number} 话 · {world.chapterTitle} · {artStyles[world.artStyle ?? 'auto'].label} ·{' '}
+                {world.version.slice(0, 6)}
               </option>
             ))}
           </select>
         )}
       </div>
-      <div className={css.row}>
-        <strong>画风预设</strong>
-        <select
-          aria-label="画风预设"
-          value=""
-          onChange={(e) => {
-            const next = styles[e.target.value as keyof typeof styles]
-            if (
-              next &&
-              (!settings.style.trim() ||
-                window.confirm('将替换当前画风文字，包括写在其中的共用道具。确认后仍可修改，保存才生效。'))
-            )
-              change({ ...settings, style: next })
-          }}
-        >
-          <option disabled value="">
-            选择并替换画风
-          </option>
-          {Object.keys(styles).map((key) => (
-            <option key={key}>{key}</option>
-          ))}
-        </select>
-        <small>使用彩漫时，请将日漫页的成品颜色设为彩色。</small>
-      </div>
-      <label>
-        画风与共用道具
-        <textarea
-          rows={2}
-          maxLength={500}
-          placeholder="例如，靛蓝与暖黄的纸本水粉，深蓝色轮廓线。"
-          value={settings.style}
-          onChange={(e) => change({ ...settings, style: e.target.value })}
-        />
-      </label>
       <small>
         在每格的「连续性」里写明道具数量、位置和归属，例如两只茶杯，小满和小星各一只。切换场景时以「换景至」开头。
       </small>

@@ -205,7 +205,11 @@ export async function applyResult(resultId: string, raw: unknown, onApply?: OnAp
         }
         recipient.image = next
         if (onApply && kind === 'panel' && previous === null && !restore)
-          await placeAutoBubble(panels, target)
+          await placeAutoBubble(
+            panels,
+            target,
+            input.compact?.artStyle === 'live' && input.compact.actors.length === 2,
+          )
         if (kind === 'character') await saveWorld(db, ch, settings)
       } else {
         if (!proposal || !input.story || proposal.panels.length !== input.story.count) stale()

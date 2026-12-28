@@ -138,3 +138,22 @@ test('双人头像靠近两侧时允许选用两人之间的上方空白，不�
   assert.equal(moved.vertical, true)
   assert.equal(moved.scale, undefined)
 })
+
+test('双人实拍中间背景有纹理时窄气泡仍尽量避开两侧演员，边缘有留白则保留', async () => {
+  const wall = Array.from(
+    { length: 12 },
+    (_, i) => '<rect x="' + (73 + 5 * i) + '" width="2" height="200" fill="#999"/>',
+  ).join('')
+  const page = draft(
+    await picture(
+      wall +
+        '<rect width="70" height="200" fill="#3a2110"/><rect x="135" width="65" height="200" fill="#3a2110"/>',
+    ),
+  )
+  const panel = page[1]
+  await placeAutoBubble(page, panel.id, true)
+  assert.ok(Math.abs(panel.frame!.manga!.x! - 50) <= 6)
+  const white = draft(await picture(wall))
+  await placeAutoBubble(white, white[1].id, true)
+  assert.equal(white[1].frame!.manga, undefined)
+})

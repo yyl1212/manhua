@@ -240,3 +240,11 @@ test('明确要求两手分工时逐手核对，独立观察阶段不能看到�
   assert.match(calls[1], /逐只手|分别核对左右手/)
   assert.match(calls[1], /小旗/)
 })
+
+test('真人模式先独立数手臂，再核对定稿与布偶造型', async (t) => {
+  const calls = mockLM(t, ['{"visible":"布偶有三只手臂"}', '{"verdict":"deformed"}'])
+  assert.equal(await inspectCast(fixture, candidate, signal, { ...target, live: true }), 'deformed')
+  assert.match(calls[0], /手臂数量/)
+  assert.match(calls[1], /多出.*手臂.*deformed/)
+  assert.match(calls[1], /布偶.*手指/)
+})

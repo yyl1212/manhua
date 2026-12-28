@@ -54,7 +54,7 @@ async function bubbleScorer(cell: MangaCell, image: string) {
 }
 
 /** 由首次自动采纳图片的调用方触发。保留全页排版，手动设置过的气泡不动。 */
-export async function placeAutoBubble(panels: Panel[], target: string): Promise<void> {
+export async function placeAutoBubble(panels: Panel[], target: string, livePair = false): Promise<void> {
   try {
     const panel = panels.find((p) => p.id === target)
     const frame = panel?.frame
@@ -65,7 +65,14 @@ export async function placeAutoBubble(panels: Panel[], target: string): Promise<
     const index = page.flat().indexOf(panel)
     const cell = mangaGeometry(page).cells[index]
     if (!cell.bubble || cell.bubble.below) return
-    const score = await bubbleScorer(cell, panel.image)
+    const texture = await bubbleScorer(cell, panel.image)
+    // 双人实拍的窗景常比两侧人脸更复杂。优先用真正的留白，其次比较中间的窄栏。
+    const score = (bubble: Bubble) => {
+      const value = texture(bubble)
+      if (!livePair || value < 8 || bubble.width > cell.width * 0.25) return value
+      const offset = Math.abs((bubble.x + bubble.width / 2 - cell.x) / cell.width - 0.5)
+      return value + 120 * Math.min(1, offset / 0.16)
+    }
     const original = score(cell.bubble)
     // 轻微渐变无需重排。新位置的遮挡分数须至少下降 6 分且超过 20%。
     if (original < 8) return

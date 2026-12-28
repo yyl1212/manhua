@@ -31,6 +31,7 @@ import type { AutoState } from '@/lib/ai/auto-types'
 import { makeFrames, isManga, comicPages, resizePlan } from '@/lib/layout'
 import { CastReviewOption, runsUrl, type CastOption } from './AutoRun'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
+import ArtStylePicker from './ArtStylePicker'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
 import StoryboardReview from './StoryboardReview'
@@ -167,6 +168,14 @@ export default function AiStudio({
   const drawIssue = status?.image || (!status?.online ? '请先启动本机 AI 工作进程。' : '')
   const storyboard = { count, range, frames, lead: lead?.id }
   const image = tab === 'world' ? (character?.image ?? null) : current.image
+  const artChanged =
+    (settings?.artStyle ?? 'auto') !== (saved?.artStyle ?? 'auto') || settings?.style !== saved?.style
+  const artFrames =
+    tab === 'story' ? frames : tab === 'panel' ? [current.frame] : chapter.panels.map((p) => p.frame)
+
+  function colorize() {
+    setFrames(frames.map((f) => (isManga(f.layout) ? { ...f, manga: { ...f.manga, color: true } } : f)))
+  }
 
   useEffect(() => {
     dialog.current?.showModal()
@@ -480,6 +489,17 @@ export default function AiStudio({
         <div className={css.body} ref={scroll}>
           <fieldset disabled={locked}>
             {tab !== 'history' && reason && <div className={css.warning}>{reason}</div>}
+            {settings && tab !== 'history' && (
+              <ArtStylePicker
+                settings={settings}
+                change={setSettings}
+                changed={artChanged}
+                hasResults={hasArt || jobs.some((j) => !j.applied && (j.resultId || isActive(j)))}
+                mono={artFrames.some((f) => isManga(f?.layout) && !f?.manga?.color)}
+                colorize={tab === 'story' ? colorize : undefined}
+                editWorld={tab === 'world' ? undefined : () => navigate('world')}
+              />
+            )}
             {settings && tab === 'story' && (
               <>
                 <div className={css.row}>
@@ -580,7 +600,7 @@ export default function AiStudio({
                       : '已指定主角。建议先在「角色与画风」采用一张定稿，再连续生图。'}
                   </small>
                 )}
-                <FramePlanner frames={frames} change={setFrames} />
+                <FramePlanner frames={frames} change={setFrames} live={settings.artStyle === 'live'} />
                 <p className={css.hint}>
                   {hasArt
                     ? '本话已有图片。请先生成分镜，审核后选择「采纳并生成漫画」保留原图。'
@@ -724,6 +744,7 @@ export default function AiStudio({
                           {title} · {j.applied ? '曾采纳' : stateText[j.status]}
                         </strong>
                         <small>{new Date(j.createdAt).toLocaleString('zh-CN')}</small>
+                        {j.sceneReference && <small>真人电影 · 同场景续拍</small>}
                         {j.castCheck === 'flagged' ? (
                           <>
                             <span>{castResult.flagged}</span>

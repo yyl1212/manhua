@@ -89,9 +89,11 @@ export function PagePreview({ panels }: { panels: Cell[] }) {
 export default function FramePlanner({
   frames,
   change,
+  live = false,
 }: {
   frames: PanelFrame[]
   change: (next: PanelFrame[]) => void
+  live?: boolean
 }) {
   const layout = frames[0].layout
   const manga = isManga(layout)
@@ -145,7 +147,7 @@ export default function FramePlanner({
                 value={frames[0].manga?.color ? 'color' : 'mono'}
                 onChange={(e) => setOption('color', e.target.value === 'color')}
               >
-                <option value="mono">黑白墨线</option>
+                <option value="mono">{live ? '黑白摄影' : '黑白墨线'}</option>
                 <option value="color">彩色</option>
               </select>
             </label>

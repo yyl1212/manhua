@@ -11,7 +11,7 @@ import type { AiJob, AiSettings, AiStatus } from '../lib/ai/types'
 import { characterSeed } from '../lib/ai/visual'
 import { imageSizes } from '../lib/layout'
 
-// 只提供故事和版式。让模型自己识别人物、设计定稿并安排每个镜头。
+// 两套画风验收共用故事和版式，由模型识别人物、设计定稿并安排每个镜头。
 const title = '风筝的着陆点'
 const story = [
   '晴朗的草地上，橘色短发、系绿色发带、穿蓝色背带裤的女孩小满举起红色菱形风筝。',
@@ -32,7 +32,8 @@ async function check() {
       process.env.SITE_VISIBILITY === 'private',
     '请通过隔离浏览器测试入口启动',
   )
-  const out = '.local/checks/auto/'
+  const mode = process.env.STUDIO_TEST_LIVE === '1' ? 'live' : 'auto'
+  const out = `.local/checks/${mode}/`
   await mkdir(out, { recursive: true, mode: 0o700 })
   const browser = await chromium.launch()
   const desktop = { width: 1440, height: 1050 }
@@ -121,12 +122,61 @@ async function check() {
     assert.equal(await fillCheck.isChecked(), false)
     await button('AI 分镜').click()
     await storyCheck.check()
+    const preset = dialog.getByRole('combobox', { name: '画风预设', exact: true })
+    const notes = dialog.getByRole('textbox', { name: '画风与共用道具', exact: true })
+    assert.equal(await preset.inputValue(), 'auto')
+    assert.equal(await notes.inputValue(), initial.style)
+    async function planPage() {
+      await dialog.getByLabel('目标格数').selectOption('4')
+      await dialog.getByRole('button', { name: '日漫四格', exact: true }).click()
+    }
+    await planPage()
+    const color = dialog.getByLabel('成品颜色')
+    assert.equal(await color.inputValue(), 'mono')
+    await preset.selectOption({ label: '真人电影' })
+    assert.equal(await color.inputValue(), 'mono', '选择画风不能更改作者指定的成品颜色')
+    assert.equal(await notes.inputValue(), '', '真人电影不应沿用自动模式的默认水粉说明')
+    const details = '夕阳逆光，风筝是红色的。'
+    await notes.fill(details)
     await page.setViewportSize(mobile)
+    const styles = dialog.getByRole('group', { name: '本话画风' })
+    await styles.getByText(/黑白摄影/).waitFor()
+    await styles.scrollIntoViewIfNeeded()
+    assert.ok(await styles.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await snap('live-mobile')
+    await styles.getByRole('button', { name: '改为彩色' }).click()
+    assert.equal(await color.inputValue(), 'color')
+    await dialog.getByRole('button', { name: '角色与画风', exact: true }).click()
+    assert.equal(await preset.inputValue(), 'live')
+    assert.equal(await notes.inputValue(), details)
+    await preset.selectOption('custom')
+    await dialog.getByRole('button', { name: 'AI 生图', exact: true }).click()
+    assert.equal(await preset.inputValue(), 'custom')
+    assert.equal(await notes.inputValue(), details)
+    await preset.selectOption('auto')
+    await dialog.getByRole('button', { name: 'AI 分镜', exact: true }).click()
+    assert.equal(await preset.inputValue(), 'auto')
+    assert.equal(await notes.inputValue(), details, '切换预设不应改写自定义说明')
+    await notes.fill(initial.style)
+    assert.equal(await color.inputValue(), 'color')
     await page.setViewportSize(desktop)
-    await dialog.getByLabel('目标格数').selectOption('4')
-    await dialog.getByRole('button', { name: '日漫四格', exact: true }).click()
-    await dialog.getByLabel('成品颜色').selectOption('color')
+    if (mode === 'live') {
+      await preset.selectOption('live')
+      await dialog.getByRole('button', { name: '保存设定', exact: true }).click()
+      await dialog.getByText('本话设定已保存。').waitFor()
+      await page.reload()
+      await button('AI 分镜').click()
+      assert.equal(await preset.inputValue(), 'live', '刷新后应从草稿读取真人电影画风')
+      assert.equal(await notes.inputValue(), '')
+      // 版式与视觉复核只在本次生成时选择，刷新后需重新指定。
+      await storyCheck.check()
+      await planPage()
+      await color.selectOption('color')
+    }
+    assert.equal(await preset.inputValue(), mode)
+    await styles.scrollIntoViewIfNeeded()
+    await snap('style')
     const generate = dialog.getByRole('button', { name: '一键生成漫画', exact: true })
     await generate.scrollIntoViewIfNeeded()
     await snap('setup')
@@ -155,7 +205,7 @@ async function check() {
     // 刷新后只读进度，不再通过浏览器提交任何生成或采纳请求。
     const timeline: { phase: string; done: number; seconds: number }[] = []
     let complete: AutoState['update']
-    while (Date.now() - started < 220_000) {
+    while (Date.now() - started < 250_000) {
       const state: AutoState = await (await get(stateURL)).json()
       const current = state.run
       assert.ok(current && current.id === run.id, '刷新后必须延续同一轮生成')
@@ -185,6 +235,8 @@ async function check() {
     assert.match(await progress.innerText(), /4\s*\/\s*4\s*格/)
     await snap('complete')
     const { chapter, settings } = complete
+    assert.equal(settings.artStyle ?? 'auto', mode)
+    assert.equal(settings.style, initial.style)
     assert.equal(chapter.id, id)
     assert.equal(chapter.publicationId, null)
     assert.equal((await req.get(chapterURL + '/export')).status(), 404)
@@ -199,7 +251,15 @@ async function check() {
     const portrait = jobs.find((j) => j.kind === 'character' && j.target === actor.id)
     assert.ok(board && portrait)
     const reference = await keep(portrait, actor.image, 'character.jpg', imageSizes['1:1'])
-    const expected = characterSeed(actor, settings.style, reference.sha256)
+    const expected = characterSeed(actor, settings.style, reference.sha256, settings.artStyle)
+    if (mode === 'auto') {
+      const legacy = JSON.stringify([actor.name, actor.description, initial.style, reference.sha256])
+      assert.equal(
+        expected,
+        createHash('sha256').update(legacy).digest().readUInt32BE(),
+        '自动画风应保留旧版种子',
+      )
+    }
     const images = []
     for (const [i, panel] of chapter.panels.entries()) {
       const ratio = i === 0 || i === 3 ? '2:1' : '1:1'
@@ -222,6 +282,7 @@ async function check() {
         shot: spec?.shot,
         castCheck: job.castCheck,
         castIssue: job.castIssue,
+        sceneReference: job.sceneReference,
       })
     }
     assert.equal(new Set([reference, ...images].map((s) => s.sha256)).size, 5)
@@ -231,6 +292,7 @@ async function check() {
         {
           title,
           story,
+          artStyle: mode,
           timeline,
           character: { name: actor.name, description: actor.description, ...reference },
           images,
@@ -244,6 +306,10 @@ async function check() {
       .getByText(/角色复核通过|复核后已重画|画面可能不一致|复核未得出结论/)
       .nth(3)
       .waitFor()
+    const shots = images.filter((i) => i.sceneReference).length
+    assert.equal(await dialog.getByText('真人电影 · 同场景续拍', { exact: true }).count(), shots)
+    if (mode === 'auto') assert.equal(shots, 0)
+    assert.equal(images[0].sceneReference, false)
     for (const [i, { castCheck, castIssue }] of images.entries()) {
       if (castCheck !== 'replaced' && castCheck !== 'flagged') continue
       assert.ok(castIssue, '重画或保留首图时应记录复核原因')

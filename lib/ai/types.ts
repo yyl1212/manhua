@@ -1,3 +1,4 @@
+import type { ArtStyle } from './art-style'
 import type { PanelFrame } from '../layout'
 import type { Chapter } from '../types'
 
@@ -14,7 +15,7 @@ export class AiFailure extends Error {
 export const ratios = ['1:1', '4:3', '3:4', '3:2', '2:1'] as const
 export type Ratio = (typeof ratios)[number]
 export type Profile = { id: string; name: string; description: string; image: string | null }
-export type World = { style: string; characters: Profile[]; scenes: Profile[] }
+export type World = { artStyle?: ArtStyle; style: string; characters: Profile[]; scenes: Profile[] }
 export type PanelSpec = {
   panelId: string
   shot: string
@@ -32,6 +33,7 @@ export type AiSettings = World & {
 }
 export type AiUpdate = { chapter: Chapter; settings: AiSettings }
 export type StoryInput = {
+  artStyle?: ArtStyle
   bind?: string[]
   discover?: boolean
   frames?: PanelFrame[]
@@ -52,6 +54,9 @@ export type ProposalPanel = Omit<PanelSpec, 'panelId' | 'needsReview' | 'speaker
 }
 export type Proposal = { schemaVersion: 1; panels: ProposalPanel[]; discovered?: Profile[] }
 export type ImageInput = {
+  sceneKey?: string
+  sceneSource?: string
+  sceneAnchor?: { url: string; fingerprint: string }
   castSheet?: true
   prompt: string
   ratio: Ratio
@@ -65,6 +70,7 @@ export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled'
 export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const
 export type PortraitView = keyof typeof portraitViews
 export type CompactInput = {
+  artStyle?: ArtStyle
   version: 1 | 2
   prior?: string[]
   checkCast: boolean
@@ -109,6 +115,7 @@ export type JobRequest = {
 export type AiJob = {
   castIssue?: CastIssue
   compact?: boolean
+  sceneReference?: boolean
   castCheck?: RenderInfo['castCheck']
   id: string
   chapterId: string

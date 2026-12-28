@@ -265,3 +265,127 @@ test('只有本格明确忍笑或绷脸才提示紧闭嘴唇，避免把表情�
   assert.doesNotMatch(request('两人都笑了'), /stern faces/)
   assert.match(request('两人绷着脸'), /lips pressed firmly shut/)
 })
+
+test('真人电影无论整理成功、离线或重画都保留摄影要求和作者补充，不被日漫版式覆盖', async () => {
+  for (const describe of [async () => plan, offline]) {
+    const deps = harness(['action', 'ok'])
+    const photo: CompactInput = {
+      ...follow,
+      artStyle: 'live',
+      style: '窗边侧光',
+      manga: true,
+      mono: true,
+      spread: true,
+    }
+    await drawCompact(image, photo, active, { ...deps, describe })
+    for (const { prompt } of deps.calls) {
+      assert.match(prompt, /live.action/i)
+      assert.match(prompt, /black and white/i)
+      assert.match(prompt, /窗边侧光/)
+      assert.match(prompt, /fold/)
+      assert.doesNotMatch(prompt, /manga|comic illustration|screentone|cel shading/i)
+    }
+    assert.match(compactRequest(photo, 'local', 8192).messages[0].content, /摄影/)
+  }
+})
+
+test('自由画风不追加固定漫画媒介，保留本格指令与个人画风', async () => {
+  const deps = harness(['ok'])
+  await drawCompact(image, { ...follow, artStyle: 'custom', style: '木刻套印', manga: true }, active, {
+    ...deps,
+    describe: async () => plan,
+  })
+  const prompt = deps.calls[0].prompt
+  assert.match(prompt, /木刻套印/)
+  assert.match(prompt, /pursed lips/)
+  assert.doesNotMatch(prompt, /Japanese manga|comic illustration/i)
+})
+
+test('真人续拍的绘图指令沿用场景和光线，复核仍取演员定稿，不向文字模型透露参考地址', async () => {
+  const photo: CompactInput = { ...follow, artStyle: 'live', style: '夏日午后' }
+  const withScene = { ...image, sceneAnchor: { url: '/api/images/SECRET', fingerprint: '4'.repeat(64) } }
+  const deps = harness()
+  const result = await drawCompact(withScene, photo, active, {
+    ...deps,
+    describe: async () => plan,
+    inspect: async (received) => {
+      assert.deepEqual(received.references, image.references)
+      return 'ok'
+    },
+  })
+  assert.match(result.rendered.prompt, /same location/i)
+  assert.doesNotMatch(result.rendered.prompt, /SECRET/)
+  assert.doesNotMatch(JSON.stringify(compactRequest(photo, 'local', 8192)), /SECRET/)
+})
+
+test('旧版选择的日式彩漫切换为真人时不混入赛璐璐，带作者补充的画风原文保留', async () => {
+  const text = '日式彩色漫画，干净轮廓，赛璐璐上色，明亮协调的色块和阴影。'
+  for (const style of [text, text + '请保留窗外蓝花']) {
+    const options: CompactInput = { ...follow, artStyle: 'live', style }
+    const result = await drawCompact(image, options, active, harness(['ok']))
+    const prompt = JSON.parse(compactRequest(options, 'local', 8192).messages[1].content).style
+    for (const value of [result.rendered.prompt, prompt]) {
+      assert.match(value, /live.action/i)
+      if (style === text) assert.doesNotMatch(value, /赛璐璐/)
+      else assert.match(value, /窗外蓝花/)
+    }
+  }
+})
+
+test('真人表情、动作、道具修正用本格首图，其他问题和普通漫画仍从原参考重画', async () => {
+  for (const issue of ['expression', 'action', 'props', 'missing', 'appearance'] as const) {
+    for (const artStyle of ['live', 'cel'] as const) {
+      const deps = harness([issue, 'ok'])
+      const trials: (Buffer | undefined)[] = []
+      const { rendered } = await drawCompact(image, { ...follow, artStyle, manga: true }, active, {
+        ...deps,
+        describe: async () => plan,
+        draw: async (im, _signal, repair) => {
+          trials.push(repair)
+          return deps.draw(im)
+        },
+      })
+      const refine = artStyle === 'live' && ['expression', 'action', 'props'].includes(issue)
+      assert.deepEqual(trials, [undefined, refine ? Buffer.from('图1') : undefined])
+      assert.doesNotMatch(JSON.stringify(rendered), /图1|Buffer/)
+      if (artStyle === 'live') assert.match(deps.calls[0].prompt, /right/i)
+    }
+  }
+})
+
+test('真人摄影不擅自给布偶加手指，复核时也采用实拍要求', async () => {
+  const photo: CompactInput = { ...follow, artStyle: 'live' }
+  const system = compactRequest(photo, 'local', 8192).messages[0].content
+  assert.doesNotMatch(system, /ball paws|stitched line/)
+  const puppet = { ...photo, actors: [{ name: '团团', description: '有球形圆手的布偶' }] }
+  const describe = (action: string) =>
+    compactRequest({ ...puppet, action }, 'local', 8192).messages[0].content
+  assert.match(describe('团团举起圆手'), /布偶.*手指/)
+  assert.doesNotMatch(describe('团团张嘴大笑'), /stitched line/)
+  assert.match(describe('团团闭紧嘴巴'), /stitched line/)
+  let live
+  await drawCompact(image, photo, active, {
+    ...harness(),
+    describe: async () => plan,
+    inspect: async (_image, _jpg, _signal, target) => {
+      live = target?.live
+      return 'ok'
+    },
+  })
+  assert.equal(live, true)
+})
+
+test('显式预设在画面整理与离线绘图时都生效，自动模式保留旧文字', async () => {
+  const { artStyles, isArtStyle, defaultStyle, styleDirection } = await import('../lib/ai/art-style')
+  assert.equal(styleDirection('auto', defaultStyle, false), defaultStyle)
+  for (const [key, preset] of Object.entries(artStyles)) {
+    assert.ok(isArtStyle(key))
+    if (key === 'auto' || key === 'custom') continue
+    const options = { ...follow, artStyle: key, style: defaultStyle }
+    const request = compactRequest(options, 'local', 8192)
+    assert.equal(JSON.parse(request.messages[1].content).style, preset.prompt)
+    const { rendered } = await drawCompact(image, options, active, { ...harness(['ok']), describe: offline })
+    assert.ok(rendered.prompt.includes(preset.prompt), preset.label)
+    assert.ok(!rendered.prompt.includes(defaultStyle))
+  }
+})

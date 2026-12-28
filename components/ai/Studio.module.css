@@ -141,6 +141,49 @@
 .shell textarea {
   min-height: 66px;
 }
+.artStyle {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px 18px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f6f5f0;
+  align-items: start;
+}
+.artChoice {
+  display: grid;
+  gap: 7px;
+}
+.artChoice label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.artChoice span,
+.artNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.artChoice svg {
+  color: #a64028;
+  width: 17px;
+  height: 17px;
+}
+.artStyle :is(select, textarea) {
+  background-color: white;
+}
+.artStyle small {
+  line-height: 1.5;
+}
+.artNote {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.artNote small {
+  color: #7c4d2e;
+}
 .shell :is(input, select) {
   height: 40px;
 }
@@ -400,7 +443,8 @@
     padding: 12px;
   }
   .columns,
-  .compare {
+  .compare,
+  .artStyle {
     grid-template-columns: minmax(0, 1fr);
   }
   .compare img {

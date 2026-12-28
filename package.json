@@ -21,6 +21,7 @@
     "test:ai": "tsx scripts/browser-test.ts --ai",
     "test:manga": "tsx scripts/browser-test.ts --manga",
     "test:auto": "tsx scripts/browser-test.ts --auto",
+    "test:live": "tsx scripts/browser-test.ts --live",
     "test:four": "tsx scripts/browser-test.ts --four"
   },
   "dependencies": {

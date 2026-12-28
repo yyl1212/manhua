@@ -58,6 +58,11 @@ export function drawArgs(input: ImageInput) {
     seed > 0xffffffff ||
     !Array.isArray(references) ||
     references.length > 2 ||
+    (input.sceneAnchor !== undefined &&
+      (!references.length ||
+        !fingerprints ||
+        !input.sceneAnchor ||
+        !/^[a-f0-9]{64}$/.test(input.sceneAnchor.fingerprint))) ||
     (input.castSheet !== undefined && (input.castSheet !== true || references.length !== 2)) ||
     !prompt.trim() ||
     prompt.length > 6000 ||
@@ -98,7 +103,7 @@ export function drawArgs(input: ImageInput) {
     '-',
     '--output',
     'out.png',
-    ...(input.castSheet ? references.slice(0, 1) : references).flatMap((_, i) => [
+    ...(input.castSheet || input.sceneAnchor ? references.slice(0, 1) : references).flatMap((_, i) => [
       '--image',
       'ref' + i + '.png',
     ]),
@@ -209,7 +214,45 @@ export function waitForDrawing(child: DrawingProcess, signal: AbortSignal) {
   })
 }
 
-export async function generateImage(input: ImageInput, signal: AbortSignal): Promise<Buffer> {
+export async function prepareDrawingReferences(input: ImageInput, signal: AbortSignal, repair?: Buffer) {
+  async function load(url: string) {
+    signal.throwIfAborted()
+    return readImage(url).catch(() => {
+      throw new AiFailure('DRAW_REFERENCE', '参考图无法读取，请重新选择', 422)
+    })
+  }
+  // 续拍时只交付一张现场图。定稿仍需验证，供后续复核使用。
+  const refs: Buffer[] = []
+  for (const [i, url] of input.references.entries()) {
+    const bytes = await load(url)
+    if (
+      (input.sceneAnchor || repair) &&
+      createHash('sha256').update(bytes).digest('hex') !== input.fingerprints?.[i]
+    )
+      throw new AiFailure('STALE', '角色定稿已变化，请重新生成', 409)
+    refs.push(bytes)
+  }
+  if (input.sceneAnchor) {
+    const { url, fingerprint } = input.sceneAnchor
+    const photo = await load(url)
+    if (!repair) return [await prepareReference(photo, input.ratio, fingerprint)]
+    if (createHash('sha256').update(photo).digest('hex') !== fingerprint)
+      throw new AiFailure('STALE', '现场照片已变化，请重新生成', 409)
+  }
+  if (repair) {
+    if (!input.castSheet && !input.sceneAnchor && refs.length !== 1) throw invalid()
+    return [await prepareReference(repair, input.ratio)]
+  }
+  return input.castSheet
+    ? [await prepareCastSheet(refs, input.ratio, input.fingerprints)]
+    : Promise.all(refs.map((bytes, i) => prepareReference(bytes, input.ratio, input.fingerprints?.[i])))
+}
+
+export async function generateImage(
+  input: ImageInput,
+  signal: AbortSignal,
+  repair?: Buffer,
+): Promise<Buffer> {
   const limit = AbortSignal.any([signal, AbortSignal.timeout(360_000)])
   if (limit.aborted) throw aborted()
   const args = drawArgs(input)
@@ -219,19 +262,7 @@ export async function generateImage(input: ImageInput, signal: AbortSignal): Pro
     await inspectDrawing(limit)
     await mkdir(base, { recursive: true, mode: 0o700 })
     dir = await mkdtemp(join(base, 'draw-'))
-    const refs: Buffer[] = []
-    for (const url of input.references) {
-      limit.throwIfAborted()
-      const bytes = await readImage(url).catch(() => {
-        throw new AiFailure('DRAW_REFERENCE', '参考图无法读取，请重新选择', 422)
-      })
-      refs.push(bytes)
-    }
-    const prepared = input.castSheet
-      ? [await prepareCastSheet(refs, input.ratio, input.fingerprints)]
-      : await Promise.all(
-          refs.map((bytes, i) => prepareReference(bytes, input.ratio, input.fingerprints?.[i])),
-        )
+    const prepared = await prepareDrawingReferences(input, limit, repair)
     for (const [i, copy] of prepared.entries()) {
       await writeFile(join(dir, 'ref' + i + '.png'), copy, { flag: 'wx', mode: 0o400 })
     }

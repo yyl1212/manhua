@@ -1,6 +1,7 @@
 import { AiFailure, type CompactInput, type ImageInput, type RenderInfo } from './types'
 import { localCompletion } from './providers/lm-studio'
 import { inspectCast, type CastVerdict } from './providers/cast-vision'
+import { styleDirection } from './art-style'
 
 const clean = (s: string) => s.replace(/\s+/gu, ' ').trim()
 const clip = (s: string, max: number) => Array.from(clean(s)).slice(0, max).join('').trim()
@@ -20,6 +21,8 @@ function camera(shot: string) {
 export function compactRequest(input: CompactInput, model: string, context: number) {
   const { action, shot, style, continuity, scene, actors } = input
   const detailed = input.version === 2
+  const live = input.artStyle === 'live'
+  const puppet = live && actors.some((a) => /布偶|玩偶|puppet|plush/i.test(a.description))
   const expression = /绷[着住起]?脸|忍[着住]?笑|憋[着住]?笑/u.test(action)
     ? '绷脸、忍笑只写 stern faces, lips pressed firmly shut，不提笑。'
     : ''
@@ -39,12 +42,25 @@ export function compactRequest(input: CompactInput, model: string, context: numb
         detailed
           ? '以 action 为准。用 continuity 和 style 补足本格细节，不写比例、排版或其他时刻。'
           : '以 action 的主体和动作开头。明确表情、视角、姿势。保留道具的数量、归属、形状、材质、相对大小和上下位置。用 continuity 和 style 补足关键细节，忽略过去、未来和未出镜的人或物。末尾用几个词概括画风。',
+        ...(live
+          ? [
+              '实拍摄影。真人沿用虚构演员的长相和服装，幻想角色用有真实材质的布偶或实体模型。明确光线、机位、人物和道具的位置，描述演员实际可做的姿势。只写明确指定的肢体动作。避免漫画、线稿、动画和绘画术语。',
+            ]
+          : []),
+        ...(puppet && actors.some((a) => /圆手|球形手|ball paws/i.test(a.description))
+          ? ['布偶设定中的圆手用 ball paws，沿用其本色，不加手指、手掌。']
+          : []),
+        ...(puppet && (expression || /闭[紧上]?嘴|抿[紧住]?嘴|鼓[起着]?腮/.test(action))
+          ? ['若布偶在本格闭嘴，写 short stitched line for a mouth。']
+          : []),
         '画师另有角色定稿。每位演员只提一次，不重复罗列外貌，只点出最有辨识度的特征。准确沿用原角色英文名，中文名可用拼音。不得增添人物、动作、道具或事件。无对白、字母、拟声、分格、气泡位置或否定词列表。',
         actors.length === 2
           ? '定稿左侧为第一位，右侧为第二位。说清楚谁做什么，避免重复或混合人物。'
           : '全图只出现一位角色，不画分身或第二个视角。',
         input.mono
-          ? '黑白漫画，只描述明暗和轮廓，不写色名。'
+          ? input.artStyle
+            ? '黑白画面，只描述明暗和轮廓，不写色名。'
+            : '黑白漫画，只描述明暗和轮廓，不写色名。'
           : '角色名旁写明设定中的主色和标志造型。画风里的背景色、点缀色不得取代角色原色，可以省略。',
       ].join('\n'),
     },
@@ -55,7 +71,7 @@ export function compactRequest(input: CompactInput, model: string, context: numb
         ...(detailed ? { prior: input.prior ?? [] } : {}),
         action,
         shot: detailed ? camera(shot) : shot,
-        style,
+        style: input.artStyle ? styleDirection(input.artStyle, style, input.mono) : style,
         continuity,
         scene,
       }),
@@ -142,26 +158,48 @@ function localScene(input: CompactInput) {
     clip(shot, 60),
     clip(input.scene, 80),
     clip(input.continuity, 140),
-    clip(input.style, 100),
+    input.artStyle ? '' : clip(input.style, 100),
   ]
     .filter(Boolean)
     .join('。')
 }
 
-function compose(input: CompactInput, plan: Plan, issue?: keyof typeof fixes) {
-  const palette = input.mono ? 'ink values' : 'colors'
+function compose(input: CompactInput, plan: Plan, anchored: boolean, issue?: keyof typeof fixes) {
+  const palette = input.mono ? (input.artStyle ? 'tonal values' : 'ink values') : 'colors'
   const detail = input.version === 2
   const parts = [plan.scene, plan.props, plan.features]
   if (issue === 'props' || issue === 'appearance') {
     const [focus] = parts.splice(issue === 'props' ? 1 : 2, 1)
     parts.unshift(focus)
   }
+  if (input.artStyle === 'live') {
+    const focused = issue && repairCue(issue)
+    const style = styleDirection(input.artStyle, input.style, input.mono)
+    return [
+      focused || (issue ? fixes[issue] : ''),
+      !focused && !anchored ? style : '',
+      ...parts,
+      focused || anchored ? style : '',
+      focused
+        ? 'Keep the same cast, outfits and set.'
+        : anchored
+          ? 'New shot in the same location with the same cast, wardrobe and lighting.'
+          : 'Show each subject once. Match the casting reference for appearance and anatomy. Use the requested pose.',
+      input.manga ? 'Frame faces away from the right edge, with open space in the upper right.' : '',
+      input.spread ? 'Keep faces away from the center fold.' : '',
+      'No lettering.',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
   return [
-    input.mono
-      ? 'Black and white Japanese manga, pure ink and screentones.'
-      : input.manga
-        ? 'Color Japanese manga illustration.'
-        : 'Single comic illustration.',
+    input.artStyle
+      ? styleDirection(input.artStyle, input.style, input.mono)
+      : input.mono
+        ? 'Black and white Japanese manga, pure ink and screentones.'
+        : input.manga
+          ? 'Color Japanese manga illustration.'
+          : 'Single comic illustration.',
     ...(detail && issue ? [fixes[issue]] : []),
     ...parts,
     input.actors.length === 1
@@ -176,6 +214,16 @@ function compose(input: CompactInput, plan: Plan, issue?: keyof typeof fixes) {
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+// 身份出错应回到原参考。只在修正表情、动作和道具时直接修改本格的首张照片。
+function repairCue(issue: keyof typeof fixes) {
+  if (issue === 'expression')
+    return 'Change the facial expressions in this photograph. Reshape the eyes and mouths as described.'
+  if (issue === 'action')
+    return 'Change the poses in this photograph. Move the hands and arms to the exact positions described.'
+  if (issue === 'props')
+    return 'Correct the objects in this photograph to exactly match this count and placement.'
 }
 
 const fixes = {
@@ -208,7 +256,7 @@ async function optional<T>(signal: AbortSignal, call: () => Promise<T>): Promise
 }
 
 type Drawing = {
-  draw: (image: ImageInput, signal: AbortSignal) => Promise<Buffer>
+  draw: (image: ImageInput, signal: AbortSignal, repair?: Buffer) => Promise<Buffer>
   guard: () => Promise<void>
   describe?: typeof describe
   inspect?: typeof inspectCast
@@ -230,13 +278,20 @@ export async function drawCompact(
   const scene = await optional(signal, () => (deps.describe ?? describe)(input, signal))
   const plan =
     typeof scene === 'object' ? scene : { scene: scene ?? localScene(input), props: '', features: '' }
-  const prompt = compose(input, plan)
+  const prompt = compose(input, plan, !!image.sceneAnchor)
   const rendered: RenderInfo = { prompt, source: scene ? 'model' : 'local' }
   const target =
-    input.version === 2 ? { action: input.action, continuity: input.continuity, ...plan } : undefined
-  const paint = async (text: string) => {
+    input.version === 2
+      ? {
+          ...(input.artStyle === 'live' ? { live: true } : {}),
+          action: input.action,
+          continuity: input.continuity,
+          ...plan,
+        }
+      : undefined
+  const paint = async (text: string, repair?: Buffer) => {
     await guard()
-    const jpg = await deps.draw({ ...image, prompt: text }, signal)
+    const jpg = await deps.draw({ ...image, prompt: text }, signal, repair)
     signal.throwIfAborted()
     return jpg
   }
@@ -257,10 +312,10 @@ export async function drawCompact(
     return { jpg, rendered }
   }
   rendered.castIssue = first
-  const revised = compose(input, plan, first)
+  const revised = compose(input, plan, !!image.sceneAnchor, first)
   let next: Buffer
   try {
-    next = await paint(revised)
+    next = await paint(revised, input.artStyle === 'live' && repairCue(first) ? jpg : undefined)
   } catch (e) {
     // 仅当额外绘制已明确结束但没有可用结果时回退。取消、租约或参考图异常仍中止。
     if (signal.aborted || !(e instanceof AiFailure) || !['DRAW_FAILED', 'DRAW_INVALID'].includes(e.code))

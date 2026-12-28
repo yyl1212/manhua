@@ -7,8 +7,8 @@ import { makeFrames, comicPages } from '../lib/layout'
 import { enqueue } from '../lib/ai/jobs'
 import { applyResult } from '../lib/ai/apply'
 import { saveSettings, getSettings } from '../lib/ai/settings'
-import { migrate } from '../lib/ai/db'
-import { characterSeed } from '../lib/ai/visual'
+import { migrate, transaction } from '../lib/ai/db'
+import { characterSeed, snapshot as visualSnapshot } from '../lib/ai/visual'
 import type { JobSnapshot, Proposal, Profile } from '../lib/ai/types'
 
 test('同一角色种子跟随定稿内容和画风，换话和更换文件名不变', () => {
@@ -149,5 +149,35 @@ test(
     legacy.panels[0].frame!.ratio = '3:4'
     const saved = await saveChapter(start.id, legacy)
     assert.equal((await getSettings(saved.id)).specs[0].ratio, '3:4')
+    // 沿用当前角色和定稿，调整排版不作废生图，改颜色需重新生成。
+    const drawManga = () =>
+      transaction((client) =>
+        visualSnapshot(
+          client,
+          saved,
+          {
+            kind: 'panel',
+            key: randomUUID(),
+            chapterId: saved.id,
+            target: saved.panels[0].id,
+            revision: saved.revision,
+            stable: true,
+          },
+          true,
+        ),
+      )
+    const frame = makeFrames('mangaSpread', 1)[0]
+    saved.panels[0].frame = frame
+    const mono = await drawManga()
+    assert.match(mono.image!.prompt, /Monochrome only/)
+    assert.match(mono.image!.prompt, /centre fold/)
+    assert.doesNotMatch(mono.image!.prompt, /纸本水粉/)
+    frame.manga = { x: 31, slant: 7, sfx: '飒' }
+    assert.equal((await drawManga()).visual, mono.visual)
+    frame.manga.color = true
+    const color = await drawManga()
+    assert.notEqual(color.visual, mono.visual)
+    assert.match(color.image!.prompt, /Full color Japanese manga/)
+    assert.equal(color.image!.seed, mono.image!.seed)
   },
 )

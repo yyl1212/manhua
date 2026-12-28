@@ -104,6 +104,7 @@
 .toolbar .top {
   justify-self: end;
 }
+.modes,
 .widths {
   border: 1px solid #e6e3dc;
   display: flex;
@@ -111,10 +112,12 @@
   padding: 3px;
   border-radius: 10px;
 }
+.modes button,
 .widths button {
   border-radius: 7px;
   padding: 5px 16px;
 }
+.modes button[aria-pressed='true'],
 .widths button[aria-pressed='true'] {
   background: var(--ink);
   color: white;
@@ -200,5 +203,116 @@
     padding: 9px 12px;
     gap: 3px;
     font-size: 13px;
+  }
+}
+
+.reader[data-manga='true'] {
+  max-width: 1180px;
+  padding-top: 16px;
+}
+.reader[data-manga='true'] :is(.intro, .links) {
+  margin-bottom: 10px;
+}
+.reader[data-manga='true'] .intro h1 {
+  font-size: clamp(23px, 2.8vw, 32px);
+}
+.reader[data-manga='true'] .toolbar i {
+  left: auto;
+  right: 0;
+}
+.reader[data-manga='true'] .footer div {
+  flex-direction: row-reverse;
+}
+.direction {
+  justify-self: end;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--muted);
+}
+.book {
+  display: flex;
+  justify-content: center;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+  margin: 18px auto;
+  touch-action: pan-y pinch-zoom;
+}
+.book img {
+  min-width: 0;
+  max-width: 100%;
+  max-height: max(380px, calc(100svh - 325px));
+  object-fit: contain;
+  box-shadow:
+    0 2px 6px #34241612,
+    0 14px 32px #3424160b;
+  outline: 1px solid #17253612;
+  background: white;
+  user-select: none;
+}
+.book[data-pair='true'] img {
+  max-width: calc(50% - 2px);
+}
+.turns {
+  width: min(100%, 500px);
+  margin: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.turns button {
+  border: 1px solid #e6e3dc;
+  border-radius: 10px;
+  background: #fff;
+  min-height: 42px;
+  padding: 6px 15px;
+}
+.turns button:disabled {
+  cursor: default;
+  color: var(--muted);
+  opacity: 0.45;
+}
+.turns small {
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+}
+.turns small span:last-child {
+  display: none;
+}
+@media (max-width: 735px) {
+  .reader[data-manga='true'] .toolbar {
+    grid-template-columns: 1fr auto;
+  }
+  .reader[data-manga='true'] .toolbar .top,
+  .direction,
+  .modes button:nth-child(2),
+  .turns small span:first-child {
+    display: none;
+  }
+  .modes button {
+    padding-inline: 12px;
+  }
+  .turns small span:last-child {
+    display: inline;
+  }
+  .turns button {
+    padding-inline: 8px;
+    flex-shrink: 0;
+    font-size: 13px;
+    gap: 2px;
+  }
+  .book {
+    margin: 14px auto;
+  }
+  .book img {
+    max-height: max(320px, calc(100svh - 310px));
+  }
+}
+@media (max-width: 360px) {
+  .turns small {
+    display: none;
   }
 }

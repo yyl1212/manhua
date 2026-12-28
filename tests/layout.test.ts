@@ -5,7 +5,7 @@ import { ratios } from '../lib/ai/types'
 import { validatePanels } from '../lib/comics'
 import { applyStoryboard } from '../lib/split'
 
-test('四版可分页，零头、混合稿与旧稿保持阅读顺序', () => {
+test('各版式可分页，零头、混合稿与旧稿保持阅读顺序', () => {
   for (const layout of layouts)
     for (let count = 1; count <= 48; count++) {
       const frames = makeFrames(layout, count)
@@ -13,7 +13,16 @@ test('四版可分页，零头、混合稿与旧稿保持阅读顺序', () => {
       const panels = frames.map((frame, i) => ({ frame, i }))
       const pages = comicPages(panels)
       assert.deepEqual(pages.flat(2), panels)
-      const size = layout === 'strip' ? 1 : layout === 'duo' ? 2 : 4
+      const size = {
+        strip: 1,
+        grid: 4,
+        duo: 2,
+        cinema: 4,
+        manga: 5,
+        mangaAction: 4,
+        mangaFull: 1,
+        mangaSpread: 1,
+      }[layout]
       assert.equal(pages.length, Math.ceil(count / size))
       for (const p of pages)
         assert.ok(p.flat().length <= size && p.every((row) => row.length >= 1 && row.length <= 2))

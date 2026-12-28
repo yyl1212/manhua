@@ -26,7 +26,18 @@ import {
   X,
 } from 'lucide-react'
 import type { Chapter, Panel } from '@/lib/types'
-import { comicPages, layouts, layoutNames, makeFrames, type Layout } from '@/lib/layout'
+import {
+  comicPages,
+  layouts,
+  layoutNames,
+  makeFrames,
+  isManga,
+  mangaLayouts,
+  pageSize,
+  type Layout,
+} from '@/lib/layout'
+import type { MangaOptions } from '@/lib/manga'
+import MangaBoard, { MangaPage } from './manga/MangaBoard'
 import { RatioSelect } from './ai/FramePlanner'
 import { applyStoryboard, splitStory } from '@/lib/split'
 import AiStudio, { type AiTab } from './ai/AiStudio'
@@ -75,6 +86,9 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
   const uniform = panels.every((p) => p.frame?.layout === current.frame?.layout)
   const layout = uniform ? current.frame?.layout : undefined
   const pageNumber = pages.findIndex((rows) => rows.some((row) => row.includes(current))) + 1
+  const manga = isManga(current.frame?.layout)
+  const rows = pages[pageNumber - 1]
+  const first = panels.indexOf(rows[0][0])
   const missing = panels.filter((p) => !p.image).length
   const dirty =
     resplit ||
@@ -143,28 +157,65 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
     update({ panels: panels.map((p, i) => (i === index ? { ...p, ...patch } : p)) })
   }
 
-  function reflow(next: Layout) {
+  function editManga(id: string, patch: MangaOptions) {
+    setDraft((prev) => ({
+      ...prev,
+      panels: prev.panels.map((p) => {
+        if (p.id !== id || !p.frame || !isManga(p.frame.layout)) return p
+        return { ...p, frame: { ...p.frame, manga: { ...p.frame.manga, ...patch } } }
+      }),
+    }))
+    setError('')
+  }
+
+  function reflow(next: Layout, thisPage = false) {
+    const from = thisPage ? first : 0
+    const length = thisPage ? rows.flat().length : panels.length
     if (
       !window.confirm(
         '按「' +
           layoutNames[next] +
-          '」重新安排全话 ' +
-          panels.length +
-          ' 格和画幅？保留所有图片、描述和对白，保存后生效。',
+          '」重新安排' +
+          (thisPage ? '本页 ' : '全话 ') +
+          length +
+          ' 格和画幅？保留所有图片、描述和对白，超出页容量会自动分页。' +
+          (!isManga(next) && panels.some((p) => p.frame?.manga) ? '切换后将清除日漫气泡和特效设置。' : ''),
       )
     )
       return
-    const frames = makeFrames(next, panels.length)
-    update({ panels: panels.map((p, i) => ({ ...p, frame: frames[i] })) })
+    const frames = makeFrames(next, length)
+    update({
+      panels: panels.map((panel, i) => {
+        // 换模板只影响所选页，保留下页的起始位置。
+        if (thisPage && i === from + length && panel.frame)
+          return { ...panel, frame: { ...panel.frame, start: true } }
+        if (i < from || i >= from + length) return panel
+        const frame = frames[i - from]
+        if (isManga(next) && panel.frame?.manga) frame.manga = panel.frame.manga
+        return { ...panel, frame }
+      }),
+    })
   }
 
   function move(offset: number) {
     const result = [...panels]
     result.splice(index + offset, 0, ...result.splice(index, 1))
-    // 在同一版式内调序时，分页位置留在原处，绘图比例随画格移动。
+    // 同版式调序时，页首与行级设置留在原处，画幅、气泡和特效跟随画格。
     if (current.frame && current.frame.layout === panels[index + offset].frame?.layout) {
       for (const i of [index, index + offset]) {
-        result[i] = { ...result[i], frame: { ...result[i].frame!, start: panels[i].frame!.start } }
+        const slot = panels[i].frame!
+        const frame = { ...result[i].frame!, start: slot.start }
+        if (isManga(slot.layout)) {
+          const options = { ...frame.manga }
+          for (const key of ['split', 'slant', 'rowWeight'] as const) {
+            const value = slot.manga?.[key]
+            if (value === undefined) delete options[key]
+            else options[key] = value
+          }
+          if (Object.keys(options).length) frame.manga = options
+          else delete frame.manga
+        }
+        result[i] = { ...result[i], frame }
       }
     }
     update({ panels: result })
@@ -178,7 +229,16 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
       description: '',
       dialogue: '',
       image: null,
-      ...(current.frame ? { frame: { ...current.frame, start: current.frame.layout === 'strip' } } : {}),
+      ...(current.frame
+        ? {
+            frame: {
+              layout: current.frame.layout,
+              ratio: current.frame.ratio,
+              start: pageSize(current.frame.layout) === 1,
+              ...(manga && current.frame.manga?.color ? { manga: { color: true } } : {}),
+            },
+          }
+        : {}),
     })
     update({ panels: result })
     setIndex(index + 1)
@@ -383,6 +443,14 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
             <Download />
             导出书架版 ZIP
           </a>
+          <a href={base + '/export?format=pdf'} download>
+            <Download />
+            导出 PDF
+          </a>
+          <a href={base + '/export?format=cbz'} download>
+            <Download />
+            导出 CBZ
+          </a>
           <button onClick={() => setModal('unpublish')} disabled={locked || conflict}>
             下架
           </button>
@@ -543,6 +611,22 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
                 ))}
               </select>
             </label>
+            {manga && (
+              <label>
+                本页版式
+                <select
+                  aria-label="本页版式"
+                  value={current.frame!.layout}
+                  onChange={(e) => reflow(e.target.value as Layout, true)}
+                >
+                  {mangaLayouts.map((id) => (
+                    <option key={id} value={id}>
+                      {layoutNames[id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {current.frame && (
               <label>
                 本格画幅
@@ -557,24 +641,38 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
               第 {pageNumber} / {pages.length} 页
             </small>
           </div>
-          <div className={css.board}>
-            {current.image ? (
-              <>
-                <PanelPreview panel={current} position={index + 1} />
-                <button className={css.replace} onClick={() => file.current?.click()}>
-                  <ImagePlus />
-                  替换图片
+          {manga ? (
+            <MangaBoard
+              rows={rows}
+              current={current}
+              first={first}
+              page={pageNumber}
+              count={pages.length}
+              locked={locked}
+              select={setIndex}
+              change={editManga}
+              upload={() => file.current?.click()}
+            />
+          ) : (
+            <div className={css.board}>
+              {current.image ? (
+                <>
+                  <PanelPreview panel={current} position={index + 1} />
+                  <button className={css.replace} onClick={() => file.current?.click()}>
+                    <ImagePlus />
+                    替换图片
+                  </button>
+                </>
+              ) : (
+                <button className={css.upload} onClick={() => file.current?.click()}>
+                  <ImagePlus size={36} strokeWidth={1.4} />
+                  <strong>上传画面</strong>
+                  <small>JPG / PNG / WebP · 最大 8 MB</small>
+                  {current.dialogue && <span>{current.dialogue}</span>}
                 </button>
-              </>
-            ) : (
-              <button className={css.upload} onClick={() => file.current?.click()}>
-                <ImagePlus size={36} strokeWidth={1.4} />
-                <strong>上传画面</strong>
-                <small>JPG / PNG / WebP · 最大 8 MB</small>
-                {current.dialogue && <span>{current.dialogue}</span>}
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
           {enabled && (
             <div className={css.aiTools}>
               <button disabled={conflict} onClick={() => openAi('world')}>
@@ -662,13 +760,17 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
             <div className={css.preview}>
               {pages.map((rows, i) => (
                 <section key={i} aria-label={`第 ${i + 1} 页`} className={css.sheet}>
-                  {rows.map((row, j) => (
-                    <div key={j} className={css.previewRow}>
-                      {row.map((panel) => (
-                        <PanelPreview key={panel.id} panel={panel} position={panels.indexOf(panel) + 1} />
-                      ))}
-                    </div>
-                  ))}
+                  {isManga(rows[0][0].frame?.layout) ? (
+                    <MangaPage rows={rows} />
+                  ) : (
+                    rows.map((row, j) => (
+                      <div key={j} className={css.previewRow}>
+                        {row.map((panel) => (
+                          <PanelPreview key={panel.id} panel={panel} position={panels.indexOf(panel) + 1} />
+                        ))}
+                      </div>
+                    ))
+                  )}
                 </section>
               ))}
             </div>

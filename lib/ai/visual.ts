@@ -2,6 +2,7 @@ import { createHash, randomInt } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { readImage } from '../images'
 import type { Chapter } from '../types'
+import { isManga } from '../layout'
 import {
   AiFailure,
   type JobRequest,
@@ -11,12 +12,23 @@ import {
   type StoryInput,
 } from './types'
 import { checkFormalImages } from './assets'
-import { loadSettings } from './settings'
+import { defaultStyle, loadSettings } from './settings'
 import { readSpecs, storeSpecs } from './panels'
 import { check, digest, stale } from './validate'
 
 const roleText = ({ name, description }: Profile) => name + (description ? '，' + description : '')
 const storyRole = ({ id, name, description }: Profile) => ({ id, name, description })
+
+export function mangaDirection(color: boolean, spread: boolean) {
+  const medium = color
+    ? 'Full color Japanese manga, clean ink contours and cel shading.'
+    : 'Black and white Japanese manga, confident variable-weight ink lines, solid blacks and delicate screentones on white paper. Monochrome only.'
+  return (
+    medium +
+    ' One unframed scene, keep the focal point clear of the upper right corner.' +
+    (spread ? ' Keep important faces away from the centre fold.' : '')
+  )
+}
 
 // 主角的外观、定稿内容和画风相同，跨格、跨话、换配角也沿用相同的起始噪声种子。
 export function characterSeed(actor: Profile, style: string, fingerprint?: string) {
@@ -65,16 +77,24 @@ export async function snapshot(
       topics: ch.topics,
       count: req.count!,
       previous: s.previous,
-      style: s.style,
+      style:
+        req.frames &&
+        isManga(req.frames[0].layout) &&
+        !req.frames.some((f) => f.manga?.color) &&
+        s.style === defaultStyle
+          ? '黑白日式漫画，墨线与网点，清晰构图，统一角色造型。'
+          : s.style,
       characters: s.characters.map(storyRole),
       scenes: s.scenes.map(storyRole),
     }
     const recipe = 'story-v1'
     return { story, range, recipe, visual: digest({ story, range, fullStory: ch.story, recipe }) }
   }
+  const targetPanel = req.kind === 'panel' ? ch.panels.find((p) => p.id === req.target) : undefined
+  const mono = isManga(targetPanel?.frame?.layout) && !targetPanel?.frame?.manga?.color
   const base = [
     'A single wordless comic illustration. No captions, lettering, speech bubbles or split panels.',
-    s.style,
+    mono && s.style === defaultStyle ? '' : s.style,
   ]
   let ratio: Ratio = '1:1'
   let original: string | null = null
@@ -99,7 +119,7 @@ export async function snapshot(
     )
     targetState = storyRole(actor)
   } else {
-    const panel = ch.panels.find((p) => p.id === req.target)
+    const panel = targetPanel
     if (!panel) stale()
     const specs = await readSpecs(db, ch)
     const row = specs.find((r) => r.spec.panelId === panel.id)!
@@ -113,6 +133,9 @@ export async function snapshot(
     instance = row.instance
     ratio = spec.ratio
     original = panel.image
+    if (isManga(panel.frame?.layout)) {
+      base.push(mangaDirection(!!panel.frame?.manga?.color, panel.frame?.layout === 'mangaSpread'))
+    }
     const scene = s.scenes.find((p) => p.id === spec.sceneRef)
     const actors = spec.characterRefs.map((id) => s.characters.find((p) => p.id === id)!)
     const { speakers, ...visualSpec } = spec

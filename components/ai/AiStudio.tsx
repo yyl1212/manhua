@@ -26,7 +26,7 @@ import {
   type JobRequest,
 } from '@/lib/ai/types'
 import type { Chapter } from '@/lib/types'
-import { makeFrames } from '@/lib/layout'
+import { makeFrames, isManga, comicPages, resizePlan } from '@/lib/layout'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
@@ -80,6 +80,19 @@ export default function AiStudio({
   const [settings, setSettings] = useState<AiSettings>()
   const [frames, setFrames] = useState(() => {
     const layout = chapter.panels[0].frame?.layout
+    if (isManga(layout) && chapter.panels.every((p) => isManga(p.frame?.layout))) {
+      return comicPages(chapter.panels.slice(0, 12)).flatMap((page) =>
+        page.flat().map((p, i) => {
+          const { layout, ratio, manga } = p.frame!
+          return {
+            layout,
+            start: i === 0,
+            ratio,
+            ...(manga ? { manga: { color: !!manga.color, vertical: manga.vertical !== false } } : {}),
+          }
+        }),
+      )
+    }
     if (layout && chapter.panels.every((p) => p.frame?.layout === layout)) {
       return makeFrames(layout, Math.min(12, chapter.panels.length)).map((frame, i) => ({
         ...frame,
@@ -403,14 +416,7 @@ export default function AiStudio({
                     目标格数
                     <select
                       value={count}
-                      onChange={(e) =>
-                        setFrames(
-                          makeFrames(frames[0].layout, Number(e.target.value)).map((frame, i) => ({
-                            ...frame,
-                            ratio: frames[i]?.ratio ?? frame.ratio,
-                          })),
-                        )
-                      }
+                      onChange={(e) => setFrames(resizePlan(frames, Number(e.target.value)))}
                     >
                       {Array.from({ length: 12 }, (_, i) => (
                         <option value={i + 1} key={i}>

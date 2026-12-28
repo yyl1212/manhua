@@ -1,13 +1,14 @@
 import sharp from 'sharp'
 import { strToU8, zipSync } from 'fflate'
 import { readImage } from './images'
-import { comicPages } from './layout'
+import { comicPages, isManga } from './layout'
+import { mangaGeometry, mangaSvg } from './manga-art'
 import type { Chapter, Panel } from './types'
 
 function escapeText(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
-async function compress(input: sharp.Sharp) {
+async function compress(input: sharp.Sharp, widthLimit = 1080) {
   // 常规画页直接输出，尤其长对白时避免先编码、再解码一张整页 PNG。
   for (const quality of [88, 78, 68]) {
     const out = await input.jpeg({ quality }).toBuffer()
@@ -17,11 +18,15 @@ async function compress(input: sharp.Sharp) {
   const composed = await input.png().toBuffer()
   // 保留中文笔画的清晰度。复杂画稿先降低 JPEG 质量，再等比缩小。
   for (const [width, quality] of [
+    [1920, 68],
+    [1600, 68],
+    [1280, 68],
     [960, 68],
     [840, 68],
     [720, 62],
     [540, 60],
   ]) {
+    if (width >= widthLimit) continue
     const out = await sharp(composed).resize({ width }).jpeg({ quality }).toBuffer()
     if (out.length <= 900_000) return out
   }
@@ -94,8 +99,26 @@ async function panelLayers(panel: Panel, width: number, left: number, top: numbe
   return { layers, height }
 }
 
-/** 每行以含对白的最高一格定高，整页只做一次有损编码。 */
+async function renderManga(rows: Panel[][]) {
+  const sources = new Map<Panel, string>()
+  const { width, cells } = mangaGeometry(rows)
+  for (const { panel, art } of cells) {
+    if (!panel.image) throw Error('缺少画面')
+    const image = sharp(await readImage(panel.image)).resize(art.width, art.height, {
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    if (!panel.frame?.manga?.color) image.greyscale()
+    const bytes = await image.jpeg({ quality: 96 }).toBuffer()
+    sources.set(panel, 'data:image/jpeg;base64,' + bytes.toString('base64'))
+  }
+  const svg = mangaSvg(rows, (panel) => sources.get(panel)!)
+  return compress(sharp(Buffer.from(svg)), width)
+}
+
+/** 每行以含对白的最高一格定高。 */
 export async function renderPage(rows: Panel[][]): Promise<Buffer> {
+  if (isManga(rows[0][0].frame?.layout)) return renderManga(rows)
   const margin = rows[0][0].frame ? gutter : 0
   const layers: sharp.OverlayOptions[] = []
   let height = margin

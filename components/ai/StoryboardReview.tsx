@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowUp, ArrowDown, Check, MinusCircle, Undo2 } from 'lucide-react'
 import type { AiSettings, PlanRow, Proposal } from '@/lib/ai/types'
 import type { Panel } from '@/lib/types'
-import { layoutNames, paginatePlan } from '@/lib/layout'
+import { layoutNames, paginatePlan, pagePositions, isManga } from '@/lib/layout'
 import { PagePreview, RatioSelect } from './FramePlanner'
 import css from './Studio.module.css'
 
@@ -62,6 +62,7 @@ export default function StoryboardReview({
     }
   })
   const preview = paginatePlan(draft, (i) => original.find((p) => p.id === rows[i].panelId)?.frame)
+  const spots = pagePositions(preview)
   const selected = edits.filter((_, i) => targets[i] !== -2)
   const removedImages = original.filter((panel) => remove.includes(panel.id) && panel.image).length
   const invalid = !selected.length || selected.some((e) => !e.description.trim()) || rows.length > 48
@@ -107,6 +108,7 @@ export default function StoryboardReview({
       {edits.map((e, i) => {
         const source = proposal.panels[i]
         const originalPanel = original[targets[i]]
+        const spot = isManga(source.frame?.layout) && spots[rows.findIndex((row) => row.proposalIndex === i)]
         const people = source.characterRefs.map((id) => settings.characters.find((c) => c.id === id)?.name)
         const scene = settings.scenes.find((s) => s.id === source.sceneRef)?.name
         const speakers = source.dialogue.map(
@@ -121,6 +123,18 @@ export default function StoryboardReview({
             <div className={css.row}>
               <strong>提案 {i + 1}</strong>
               <small>
+                {spot && (
+                  <>
+                    {'第 ' +
+                      spot.page +
+                      ' 页 · 第 ' +
+                      spot.row +
+                      ' 行 ' +
+                      spot.position +
+                      (spot.turn ? ' · 翻页' : '')}
+                    　
+                  </>
+                )}
                 {[source.frame ? layoutNames[source.frame.layout] : source.ratio, scene, ...people]
                   .filter(Boolean)
                   .join(' · ')}

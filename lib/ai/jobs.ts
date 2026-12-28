@@ -1,4 +1,4 @@
-import { isFrame, makeFrames } from '../layout'
+import { isFrame, validPlan } from '../layout'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { pool } from '../db'
@@ -70,11 +70,7 @@ function request(raw: unknown): JobRequest {
         Array.isArray(frames) && frames.length === data.count && frames.every(isFrame),
         '每格都需要指定版式和画幅',
       )
-      const plan = makeFrames(frames[0].layout, frames.length)
-      check(
-        frames.every((f, i) => f.layout === plan[i].layout && f.start === plan[i].start),
-        '请使用同一版式并检查分页',
-      )
+      check(validPlan(frames), '请检查所选版式和分页')
       req.frames = frames
     }
     if (data.lead !== undefined) req.lead = uuid(data.lead)

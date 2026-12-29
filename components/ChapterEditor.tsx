@@ -43,6 +43,7 @@ import { applyStoryboard, splitStory } from '@/lib/split'
 import AiStudio, { type AiTab } from './ai/AiStudio'
 import { isActive, useAiActivity } from './ai/activity'
 import { AutoRunBar, runsUrl, useAutoRun } from './ai/AutoRun'
+import VisibilityControl from './VisibilityControl'
 import { AiFailure } from '@/lib/ai/types'
 import type { AutoState } from '@/lib/ai/auto-types'
 import css from './ChapterEditor.module.css'
@@ -455,6 +456,9 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
                 </>
               ))}
           </span>
+          <a className={css.button} href={`/studio/episodes/${draft.id}/desk`}>
+            纸桌工作室
+          </a>
           <a className={css.button} href={`/studio/works/${draft.workId}/bible`}>
             设定集
           </a>
@@ -507,6 +511,7 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
           <button onClick={() => setModal('unpublish')} disabled={locked || conflict}>
             下架
           </button>
+          <VisibilityControl chapterId={draft.id} />
         </div>
       )}
       {(error || conflict) && (

@@ -5,6 +5,7 @@ import { transaction } from './ai/db'
 import { AiFailure } from './ai/types'
 import { check, object, uuid } from './ai/validate'
 import type { Chapter } from './types'
+import { comicPages } from './layout'
 
 export const visibilities = ['private', 'unlisted', 'public'] as const
 export type Visibility = (typeof visibilities)[number]
@@ -163,7 +164,7 @@ function toCard(row: {
     topics: row.topics,
     publicationId: row.publication.publicationId!,
     updatedAt: row.updated_at.toISOString(),
-    pageCount: row.publication.panels.length,
+    pageCount: comicPages(row.publication.panels).length,
   }
 }
 

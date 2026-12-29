@@ -257,10 +257,15 @@ function Card({
               )}
             </a>
             {edit && (
-              <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
-                <UsersRound />
-                设定集
-              </a>
+              <>
+                <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
+                  <UsersRound />
+                  设定集
+                </a>
+                <a className="muted-btn" href={'/studio/works/' + first.workId + '/outline'}>
+                  大纲
+                </a>
+              </>
             )}
             {edit && serial && (
               <button

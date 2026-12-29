@@ -17,7 +17,7 @@ export default function RefineCanvas({
   chapter: Chapter
   initialIndex: number
 }) {
-  const [index] = useState(initialIndex)
+  const [index, setIndex] = useState(initialIndex)
   const [tool, setTool] = useState<Tool>('brush')
   const [brushSize, setBrushSize] = useState(44)
   const [strength, setStrength] = useState(0.62)
@@ -112,7 +112,33 @@ export default function RefineCanvas({
           </a>
           <span className={css.seal}>格</span>
           <strong>局部精修与 A/B 对比</strong>
-          <small>第 {index + 1} 格</small>
+          <small>
+            第 {index + 1} / {chapter.panels.length} 格
+          </small>
+          <button
+            type="button"
+            className={css.exportBtn}
+            disabled={index <= 0}
+            onClick={() => {
+              setIndex((i) => Math.max(0, i - 1))
+              setSelectedId('')
+              clearMask()
+            }}
+          >
+            上一格
+          </button>
+          <button
+            type="button"
+            className={css.exportBtn}
+            disabled={index >= chapter.panels.length - 1}
+            onClick={() => {
+              setIndex((i) => Math.min(chapter.panels.length - 1, i + 1))
+              setSelectedId('')
+              clearMask()
+            }}
+          >
+            下一格
+          </button>
         </div>
         <button type="button" className={css.exportBtn} onClick={downloadMask}>
           <Download size={14} /> 导出遮罩 PNG

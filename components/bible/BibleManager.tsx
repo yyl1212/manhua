@@ -165,23 +165,38 @@ export default function BibleManager({
   }
 
   return (
-    <main className={css.page}>
-      <header className={css.head}>
-        <div>
-          <a href="/studio" className={css.back}>
+    <div className={css.shell}>
+      <header className={css.topbar}>
+        <div className={css.brandGroup}>
+          <a href="/studio" className={css.backBtn} title="返回作品列表">
             <ArrowLeft size={15} />
-            返回工作台
           </a>
-          <h1>{workTitle} · 设定集</h1>
-          <p className={css.sub}>
-            作品级共享资产库。更新或归档不会改变已生成话次的历史快照。
-          </p>
+          <span className={css.seal}>格</span>
+          <strong>墨格</strong>
+          <i className={css.div} />
+          <span className={css.crumb}>{workTitle}</span>
         </div>
-        <button className={css.primary} onClick={() => openNew(tab)}>
-          <Plus size={16} />
-          新增{kindLabel[tab]}
-        </button>
+        <nav className={css.topNav} aria-label="作品导航">
+          <a aria-current="page" href={`/studio/works/${bible.workId}/bible`}>
+            设定集
+          </a>
+          <a href={`/studio/works/${bible.workId}/outline`}>大纲与前情</a>
+          <a href="/showcase">公开展厅</a>
+        </nav>
       </header>
+      <main className={css.page}>
+        <header className={css.head}>
+          <div>
+            <h1>{workTitle} · 设定集</h1>
+            <p className={css.sub}>
+              作品级共享资产库。更新或归档不会改变已生成话次的历史快照。
+            </p>
+          </div>
+          <button className={css.primary} onClick={() => openNew(tab)}>
+            <Plus size={16} />
+            新增{kindLabel[tab]}
+          </button>
+        </header>
 
       <div className={css.stats}>
         <span>角色 {bible.characters.length}</span>
@@ -445,6 +460,7 @@ export default function BibleManager({
           </form>
         </div>
       )}
-    </main>
+      </main>
+    </div>
   )
 }

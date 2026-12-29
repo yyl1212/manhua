@@ -174,17 +174,27 @@ export default function StudioDesk({
   }
 
   async function generatePanel() {
-    if (dirty) {
-      setError('请先保存本话设定后再生成本格。')
-      return
-    }
     setBusy('提交生图…')
     setError('')
     try {
+      let currentChapter = chapter
+      if (dirty) {
+        setBusy('自动保存设定…')
+        const saved = await api<{ chapter: Chapter; settings: AiSettings }>(
+          `/api/chapters/${chapter.id}/ai-settings`,
+          { revision: chapter.revision, settings },
+          'PUT',
+        )
+        currentChapter = saved.chapter
+        setChapter(saved.chapter)
+        setSavedSettings(saved.settings)
+        setSettings(saved.settings)
+        setBusy('提交生图…')
+      }
       const job = await send<AiJob>('/api/ai/jobs', {
         kind: 'panel',
-        chapterId: chapter.id,
-        revision: chapter.revision,
+        chapterId: currentChapter.id,
+        revision: currentChapter.revision,
         target: panel.id,
         instruction,
         reference,
@@ -251,7 +261,7 @@ export default function StudioDesk({
       {/* ==================== TOP BAR ==================== */}
       <header className={css.topbar}>
         <div className={css.brandGroup}>
-          <a href={`/studio/episodes/${chapter.id}`} className={css.backBtn} title="返回编辑器">
+          <a href="/studio" className={css.backBtn} title="返回作品列表">
             <ArrowLeft size={16} />
           </a>
           <span className={css.seal}>格</span>
@@ -288,9 +298,15 @@ export default function StudioDesk({
             <Save size={14} />
             {dirty ? '保存设定' : '已保存'}
           </button>
-          <a className={css.pubLink} href={`/studio/episodes/${chapter.id}`}>
-            上架 / 导出
-          </a>
+          {chapter.publicationId ? (
+            <a className={css.pubLink} href={`/read/${chapter.id}`} target="_blank" rel="noopener">
+              预览成品 ↗
+            </a>
+          ) : (
+            <a className={css.pubLink} href={`/studio/episodes/${chapter.id}`}>
+              上架 / 导出
+            </a>
+          )}
         </div>
       </header>
 
@@ -853,6 +869,38 @@ export default function StudioDesk({
                     ))}
                   </select>
                 </label>
+                <div className={css.field}>
+                  <span>出场角色（最多 2 位）</span>
+                  <div className={css.fixWrap}>
+                    {settings.characters.length === 0 ? (
+                      <small>
+                        还没有角色，去 <a href={`/studio/works/${chapter.workId}/bible`}>设定集 ↗</a> 添加。
+                      </small>
+                    ) : (
+                      settings.characters.map((c) => {
+                        const on = spec.characterRefs.includes(c.id)
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className={on ? css.fixHot : css.fix}
+                            disabled={!on && spec.characterRefs.length >= 2}
+                            onClick={() =>
+                              patchSpec({
+                                characterRefs: on
+                                  ? spec.characterRefs.filter((id) => id !== c.id)
+                                  : [...spec.characterRefs, c.id],
+                              })
+                            }
+                          >
+                            {on ? `${spec.characterRefs.indexOf(c.id) + 1} · ` : ''}
+                            {c.name}
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
                 <label className={css.field}>
                   连续性与道具状态
                   <textarea

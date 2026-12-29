@@ -29,7 +29,7 @@ export default async function ShowcasePage({
             <Logo />
             <span className={css.tag}>公开作品展</span>
           </a>
-          <a href="/login" className={css.loginLink}>
+          <a href="/studio" className={css.loginLink}>
             作者工作台
           </a>
         </div>

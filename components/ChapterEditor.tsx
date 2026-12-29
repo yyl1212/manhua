@@ -462,6 +462,9 @@ export default function ChapterEditor({ initial }: { initial: Chapter }) {
           <a className={css.button} href={`/studio/works/${draft.workId}/bible`}>
             设定集
           </a>
+          <a className={css.button} href={`/studio/works/${draft.workId}/outline`}>
+            大纲
+          </a>
           <button className={css.button} disabled={!!busy} onClick={() => setModal('preview')}>
             <Eye />
             预览

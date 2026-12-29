@@ -16,6 +16,7 @@ type ReaderProps = {
   previousId?: string
   nextId?: string
   standalone?: number[]
+  publicMode?: boolean
 }
 
 const widths = { 窄幅: 480, 标准: 660, 宽幅: 900 } as const
@@ -33,7 +34,13 @@ export default function Reader({
   previousId,
   nextId,
   standalone,
+  publicMode = false,
 }: ReaderProps) {
+  const backHref = publicMode ? '/showcase' : '/studio'
+  const backLabel = publicMode ? '返回展厅' : '返回工作台'
+  const pageSrc = (page: number) =>
+    publicMode ? `/api/showcase/media/${chapterId}?page=${page}` : `/media/${publicationId}/${page}`
+  const chapterHref = (id: string) => (publicMode ? `/showcase/${id}` : `/read/${id}`)
   const manga = standalone !== undefined
   const [mode, setMode] = useState<Mode>(manga ? '单页' : '滚动')
   const [narrow, setNarrow] = useState(false)
@@ -163,14 +170,16 @@ export default function Reader({
     <main className={css.reader} data-manga={manga}>
       <div className={css.intro}>
         <div className={css.links}>
-          <a href="/">
+          <a href={backHref}>
             <ArrowLeft />
-            回到书架
+            {backLabel}
           </a>
-          <a href={'/studio/episodes/' + chapterId}>
-            <PencilLine />
-            编辑本话
-          </a>
+          {!publicMode && (
+            <a href={'/studio/episodes/' + chapterId}>
+              <PencilLine />
+              编辑本话
+            </a>
+          )}
         </div>
         {number !== undefined && (
           <p>
@@ -227,7 +236,7 @@ export default function Reader({
           {Array.from({ length: count }, (_, i) => (
             <img
               key={i}
-              src={'/media/' + publicationId + '/' + (i + 1)}
+              src={pageSrc(i + 1)}
               alt={`第 ${i + 1} ${unit}`}
               width={1080}
               height={810}
@@ -265,7 +274,7 @@ export default function Reader({
             {visible.map((page) => (
               <img
                 key={page}
-                src={'/media/' + publicationId + '/' + page}
+                src={pageSrc(page)}
                 alt={`第 ${page} 页`}
                 draggable={false}
               />
@@ -293,14 +302,14 @@ export default function Reader({
           <p>{number !== undefined && !nextId ? '已读至最新一话' : '本话完'}</p>
           <div>
             {previousId && (
-              <a href={'/read/' + previousId}>
+              <a href={chapterHref(previousId)}>
                 {manga ? <ChevronRight /> : <ChevronLeft />}
                 上一话
               </a>
             )}
-            <a href="/">回到书架</a>
+            <a href={backHref}>{backLabel}</a>
             {nextId && (
-              <a className={css.next} href={'/read/' + nextId}>
+              <a className={css.next} href={chapterHref(nextId)}>
                 下一话
                 {manga ? <ChevronLeft /> : <ChevronRight />}
               </a>

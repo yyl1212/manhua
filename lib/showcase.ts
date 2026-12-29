@@ -5,7 +5,7 @@ import { transaction } from './ai/db'
 import { AiFailure } from './ai/types'
 import { check, object, uuid } from './ai/validate'
 import type { Chapter } from './types'
-import { comicPages } from './layout'
+import { comicPages, isManga } from './layout'
 
 export const visibilities = ['private', 'unlisted', 'public'] as const
 export type Visibility = (typeof visibilities)[number]
@@ -224,4 +224,62 @@ export async function getPublicChapter(chapterIdRaw: string): Promise<PublicChap
     [chapterIdRaw],
   )
   return rows[0] ? toCard(rows[0]) : null
+}
+
+// 为公开阅读器提供与 /read/[id] 完全一致的分页与上下话信息，复用同一 Reader 组件。
+export async function getPublicReaderData(chapterIdRaw: string) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(chapterIdRaw)) return null
+  const { rows } = await pool().query<{
+    id: string
+    work_id: string
+    work_title: string
+    title: string
+    number: number
+    mode: Chapter['mode']
+    publication: Chapter
+  }>(
+    `SELECT c.id, c.work_id, w.title AS work_title, c.title, c.number, w.mode, c.publication
+     FROM comic_chapters c
+     JOIN comic_works w ON c.work_id = w.id
+     WHERE c.id = $1
+       AND c.publication IS NOT NULL
+       AND c.publication->>'publicationId' IS NOT NULL
+       AND c.visibility IN ('public', 'unlisted')`,
+    [chapterIdRaw],
+  )
+  const row = rows[0]
+  if (!row) return null
+  const pages = comicPages(row.publication.panels)
+  const count = pages.length
+  const layouts = pages.map((r) => r[0][0].frame?.layout)
+  const manga = layouts.some((layout) => isManga(layout))
+  const standalone = layouts.flatMap((layout, i) =>
+    !isManga(layout) || layout === 'mangaSpread' ? [i + 1] : [],
+  )
+  let previousId: string | undefined
+  let nextId: string | undefined
+  if (row.mode === 'serial') {
+    const siblings = await pool().query<{ id: string; number: number }>(
+      `SELECT id, number FROM comic_chapters
+       WHERE work_id=$1 AND id<>$2 AND publication IS NOT NULL
+         AND publication->>'publicationId' IS NOT NULL
+         AND visibility IN ('public','unlisted')
+       ORDER BY number ASC`,
+      [row.work_id, row.id],
+    )
+    previousId = siblings.rows.filter((s) => s.number < row.number).at(-1)?.id
+    nextId = siblings.rows.find((s) => s.number > row.number)?.id
+  }
+  return {
+    chapterId: row.id,
+    publicationId: row.publication.publicationId!,
+    title: row.title,
+    workTitle: row.work_title,
+    count,
+    standalone: manga ? standalone : undefined,
+    unit: (!manga && count === row.publication.panels.length ? '格' : '页') as '格' | '页',
+    number: row.mode === 'serial' ? row.number : undefined,
+    previousId,
+    nextId,
+  }
 }

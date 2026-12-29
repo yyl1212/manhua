@@ -258,6 +258,9 @@ function Card({
             </a>
             {edit && (
               <>
+                <a className="muted-btn" href={'/studio/episodes/' + first.id + '/desk'}>
+                  纸桌
+                </a>
                 <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
                   <UsersRound />
                   设定集

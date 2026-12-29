@@ -63,9 +63,9 @@ export default function SiteHeader({ admin }: { admin: string }) {
               <PanelsTopLeft />
               工作台
             </a>
-            <a href="/" aria-current={!studio ? 'page' : undefined}>
+            <a href="/showcase" aria-current={!studio ? 'page' : undefined}>
               <BookOpen />
-              我的书架
+              公开展厅
             </a>
           </nav>
           <button

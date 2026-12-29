@@ -17,6 +17,7 @@ import { defaultStyle, loadSettings } from './settings'
 import { readSpecs, storeSpecs } from './panels'
 import { check, digest, stale } from './validate'
 import { styleDirection, styleNotes, type ArtStyle } from './art-style'
+import { modelDigestKey } from './models'
 import { findSceneAnchor, isSceneCut, sceneSource } from './scene-anchor'
 
 const roleText = ({ name, description }: Profile) => name + (description ? '，' + description : '')
@@ -338,12 +339,16 @@ export async function snapshot(
     )
   const prompt = base.filter(Boolean).join('\n')
   check(prompt.length <= 6000, '请精简角色、镜头与场景描述')
-  const recipe = 'draw-things-26.1128.0-klein4b-q6p-4steps-cfg1-v1'
+  const modelConfig = modelDigestKey(s.imageModel)
+  const recipe = modelConfig
+    ? 'draw-things-26.1128.0-' + modelConfig.model + '-v2'
+    : 'draw-things-26.1128.0-klein4b-q6p-4steps-cfg1-v1'
   const image = {
     prompt,
     ratio,
     references,
     fingerprints,
+    ...(modelConfig ? { modelConfig } : {}),
     ...(sceneKey ? { sceneKey, sceneSource: source } : {}),
     ...(sceneAnchor ? { sceneAnchor } : {}),
     ...(castSheet ? { castSheet: true as const } : {}),

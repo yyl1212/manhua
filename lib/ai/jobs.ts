@@ -20,6 +20,8 @@ const selection = `SELECT j.id, j.chapter_id AS "chapterId", j.kind,j.target,j.s
  r.id AS "resultId",CASE WHEN j.snapshot->>'recipe'='bind-v1' THEN NULL ELSE r.proposal END AS proposal,(j.snapshot->'image'->>'seed')::bigint::float8 AS seed,
  (j.snapshot ? 'rendered') AS compact,
  (j.snapshot->'image'->'sceneAnchor' IS NOT NULL) AS "sceneReference",
+ CASE WHEN j.snapshot->'image'->'modelConfig'->>'model' IN ('flux4b','flux9b_kv','qwen21')
+   THEN j.snapshot->'image'->'modelConfig'->>'model' END AS "modelId",
  CASE WHEN j.snapshot->'rendered'->>'castCheck' IN ('ok','replaced','flagged','skipped')
    THEN j.snapshot->'rendered'->>'castCheck' END AS "castCheck",
  CASE WHEN j.snapshot->'rendered'->>'castIssue' IN

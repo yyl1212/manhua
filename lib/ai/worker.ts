@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg'
 import { pool } from '../db'
 import { migrated, requireLocal, runsInstalled } from './db'
 import { drawCompact } from './compact'
+import { imageModels, isImageModel } from './models'
 import { advanceRun } from './auto-run'
 import { recoveryMessage } from './status'
 import { discardCandidate, discardPending, writeCandidate } from './assets'
@@ -136,7 +137,9 @@ async function monitor(db: PoolClient, job: Claimed, done: AbortSignal, stop: Ab
 async function execute(db: PoolClient, job: Claimed, providers: Providers, shutdown: AbortSignal) {
   const done = new AbortController()
   const stop = new AbortController()
-  const deadline = AbortSignal.timeout(job.kind === 'storyboard' ? 120_000 : 360_000)
+  const modelId = job.snapshot.image?.modelConfig?.model
+  const imageTimeout = modelId && isImageModel(modelId) ? imageModels[modelId].timeoutMs : 360_000
+  const deadline = AbortSignal.timeout(job.kind === 'storyboard' ? 120_000 : imageTimeout)
   const signal = AbortSignal.any([shutdown, stop.signal, deadline])
   const watcher = monitor(db, job, done.signal, stop).catch(() => stop.abort())
   const resultId = randomUUID()

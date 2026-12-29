@@ -4,10 +4,11 @@ import { lockChapter } from '../comics'
 import type { Chapter, Panel } from '../types'
 import { imageExists } from '../images'
 import { defaultStyle, isArtStyle } from './art-style'
+import { parseImageModelConfig } from './models'
 import { transaction } from './db'
 import { checkFormalImages } from './assets'
 import { readSpecs, storeSpecs } from './panels'
-import { ratios, type AiSettings, type PanelSpec, type Profile, type World, type Ratio } from './types'
+import { AiFailure, ratios, type AiSettings, type PanelSpec, type Profile, type World, type Ratio } from './types'
 import { check, object, revision, text, uuid, imageUrl, digest } from './validate'
 
 export { defaultStyle }
@@ -88,8 +89,12 @@ export async function saveWorld(db: PoolClient, ch: Chapter, settings: AiSetting
   )
   // 旧客户端省略编号时沿用本话画风。显式选择自动时恢复旧版 JSON 形状。
   const artStyle = settings.artStyle ?? rows[0]?.content.artStyle
+  const imageModel = Object.hasOwn(settings, 'imageModel')
+    ? settings.imageModel
+    : rows[0]?.content.imageModel
   const content: World = { style: settings.style, characters: settings.characters, scenes: settings.scenes }
   if (artStyle && artStyle !== 'auto') content.artStyle = artStyle
+  if (imageModel) content.imageModel = imageModel
   let id = rows[0]?.id
   if (!id || digest(rows[0].content) !== digest(content)) {
     id = randomUUID()
@@ -124,8 +129,15 @@ export function saveSettings(id: string, value: unknown) {
     const raw = object(input.settings)
     const { artStyle } = raw
     check(artStyle === undefined || isArtStyle(artStyle), '请选择支持的画风')
+    const hasModel = Object.hasOwn(raw, 'imageModel')
+    const imageModel = hasModel
+      ? parseImageModelConfig(raw.imageModel, (msg) => {
+          throw new AiFailure('INVALID_INPUT', msg)
+        })
+      : undefined
     const world = {
       artStyle,
+      ...(hasModel ? { imageModel } : {}),
       style: text(raw.style, 500),
       characters: profiles(raw.characters, true),
       scenes: profiles(raw.scenes, false),
@@ -145,7 +157,16 @@ export function saveSettings(id: string, value: unknown) {
       if (panel.frame) panel.frame.ratio = spec.ratio
       row.spec = spec
     }
-    await saveWorld(db, ch, { ...world, previous: text(raw.previous, 2000), specs, library: [] })
+    await saveWorld(db, ch, {
+      style: world.style,
+      characters: world.characters,
+      scenes: world.scenes,
+      ...(artStyle !== undefined ? { artStyle } : {}),
+      ...(hasModel ? { imageModel } : {}),
+      previous: text(raw.previous, 2000),
+      specs,
+      library: [],
+    })
     await storeSpecs(db, ch.id, current)
     return updateDraft(db, ch, ch.panels)
   })

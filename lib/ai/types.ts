@@ -1,4 +1,5 @@
 import type { ArtStyle } from './art-style'
+import type { ImageModelConfig, ImageModelId } from './models'
 import type { PanelFrame } from '../layout'
 import type { Chapter } from '../types'
 
@@ -15,7 +16,13 @@ export class AiFailure extends Error {
 export const ratios = ['1:1', '4:3', '3:4', '3:2', '2:1'] as const
 export type Ratio = (typeof ratios)[number]
 export type Profile = { id: string; name: string; description: string; image: string | null }
-export type World = { artStyle?: ArtStyle; style: string; characters: Profile[]; scenes: Profile[] }
+export type World = {
+  artStyle?: ArtStyle
+  imageModel?: ImageModelConfig
+  style: string
+  characters: Profile[]
+  scenes: Profile[]
+}
 export type PanelSpec = {
   panelId: string
   shot: string
@@ -54,6 +61,7 @@ export type ProposalPanel = Omit<PanelSpec, 'panelId' | 'needsReview' | 'speaker
 }
 export type Proposal = { schemaVersion: 1; panels: ProposalPanel[]; discovered?: Profile[] }
 export type ImageInput = {
+  modelConfig?: ImageModelConfig
   sceneKey?: string
   sceneSource?: string
   sceneAnchor?: { url: string; fingerprint: string }
@@ -113,6 +121,7 @@ export type JobRequest = {
   reference?: string | null
 }
 export type AiJob = {
+  modelId?: ImageModelId
   castIssue?: CastIssue
   compact?: boolean
   sceneReference?: boolean

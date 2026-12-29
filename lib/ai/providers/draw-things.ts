@@ -7,46 +7,103 @@ import { join, resolve } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import sharp from 'sharp'
 import { MAX_BYTES, readImage } from '../../images'
+import {
+  defaultImageModel,
+  imageModels,
+  resolveModelConfig,
+  type ImageModelId,
+  type ResolvedModelConfig,
+} from '../models'
 import { AiFailure, type ImageInput, type Ratio } from '../types'
 
 const root = resolve('.local/draw-things')
-const model = 'flux_2_klein_4b_q6p.ckpt'
 const binary = join(root, 'bin/draw-things-cli')
 const sandbox = '/usr/bin/sandbox-exec'
-// 已实际离线验收的 v26.1128.0 和 4B 依赖。运行期间只在文件变化时重新读全量内容。
-const fingerprints = {
-  'bin/draw-things-cli': '6e29cdde08ccd07d29b429caf09d5178a5b3d4db30253a680c74ba95f76cc2b3',
-  'models/flux_2_klein_4b_q6p.ckpt': 'ba42005a6d4e6c48430787db98ae8913aced4654682b59d0d0f1d9ccf820fe30',
-  'models/flux_2_vae_f16.ckpt': '48369d4b1495aec3df0579591f4bf9c199a73cc288130df2359c4a173c5ae864',
-  'models/qwen_3_4b_q8p.ckpt': '29b6bc6a9d09d062c68040efbe9c48f3d41883b3eff67c78e1090870bd54efbc',
-  'models/qwen_3_4b_q8p.ckpt-tensordata': '8786ca3526c135aa2334eeb1ce20259bb0b6cd611f84de1b437b0bc3125bee39',
+const cliFingerprint = '6e29cdde08ccd07d29b429caf09d5178a5b3d4db30253a680c74ba95f76cc2b3'
+// 已实际离线验收的 v26.1128.0 和各模型依赖。运行期间只在文件变化时重新读全量内容。
+const modelFingerprints: Partial<Record<ImageModelId, Record<string, string>>> = {
+  flux4b: {
+    'flux_2_klein_4b_q6p.ckpt': 'ba42005a6d4e6c48430787db98ae8913aced4654682b59d0d0f1d9ccf820fe30',
+    'flux_2_vae_f16.ckpt': '48369d4b1495aec3df0579591f4bf9c199a73cc288130df2359c4a173c5ae864',
+    'qwen_3_4b_q8p.ckpt': '29b6bc6a9d09d062c68040efbe9c48f3d41883b3eff67c78e1090870bd54efbc',
+    'qwen_3_4b_q8p.ckpt-tensordata': '8786ca3526c135aa2334eeb1ce20259bb0b6cd611f84de1b437b0bc3125bee39',
+  },
 }
 const verified = new Map<string, string>()
-const unavailable = () =>
-  new AiFailure('DRAW_OFFLINE', '请先在本机准备并验证 Draw Things CLI 和 4B 模型', 422)
+const unavailable = (id: ImageModelId = defaultImageModel) =>
+  new AiFailure(
+    'DRAW_OFFLINE',
+    `请先在本机准备并验证 Draw Things CLI 和 ${imageModels[id].label} 模型`,
+    422,
+  )
 const invalid = () => new AiFailure('DRAW_INVALID', '输出图片无效，请调整画面描述后重新生成', 422)
 const aborted = () => new AiFailure('DRAW_ABORTED', '本机作画已取消或超时', 422)
 
-export async function inspectDrawing(signal?: AbortSignal) {
-  if (process.platform !== 'darwin') throw unavailable()
+function modelsDirFor(modelId: ImageModelId) {
+  if (modelId === 'flux4b') return join(root, 'models')
+  return process.env.DRAW_THINGS_MODELS_DIR ? resolve(process.env.DRAW_THINGS_MODELS_DIR) : join(root, 'models')
+}
+
+async function verifyFile(path: string, expected: string | undefined, signal?: AbortSignal) {
+  const info = await lstat(path)
+  if (!info.isFile() || (await realpath(path)) !== path) throw new Error('invalid file')
+  if (!expected) return
+  const stamp = [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join('-')
+  if (verified.get(path) === stamp) return
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(path, { signal, highWaterMark: 1024 * 1024 })) hash.update(chunk)
+  if (hash.digest('hex') !== expected) throw new Error('hash mismatch')
+  verified.set(path, stamp)
+}
+
+export async function inspectModel(
+  modelId: ImageModelId,
+  signal?: AbortSignal,
+  loraFile?: string,
+) {
+  if (process.platform !== 'darwin') throw unavailable(modelId)
   try {
     await access(sandbox, constants.X_OK)
     await access(binary, constants.X_OK)
-    for (const [file, expected] of Object.entries(fingerprints)) {
-      const path = join(root, file)
-      const info = await lstat(path)
-      if (!info.isFile() || (await realpath(path)) !== path) throw unavailable()
-      const stamp = [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join('-')
-      if (verified.get(path) === stamp) continue
-      const hash = createHash('sha256')
-      for await (const chunk of createReadStream(path, { signal, highWaterMark: 1024 * 1024 }))
-        hash.update(chunk)
-      if (hash.digest('hex') !== expected) throw unavailable()
-      verified.set(path, stamp)
+    await verifyFile(binary, cliFingerprint, signal)
+    const dir = modelsDirFor(modelId)
+    const pinned = modelFingerprints[modelId]
+    if (pinned) {
+      for (const [file, expected] of Object.entries(pinned)) {
+        await verifyFile(join(dir, file), expected, signal)
+      }
+    } else {
+      await verifyFile(join(dir, imageModels[modelId].file), undefined, signal)
+    }
+    if (loraFile) {
+      await verifyFile(join(dir, loraFile), undefined, signal)
     }
   } catch {
-    throw signal?.aborted ? aborted() : unavailable()
+    throw signal?.aborted ? aborted() : unavailable(modelId)
   }
+}
+
+export async function inspectDrawing(signal?: AbortSignal) {
+  return inspectModel(defaultImageModel, signal)
+}
+
+export function buildConfigOverride(resolved: ResolvedModelConfig) {
+  const { steps, cfg, shift, sampler, resolutionDependentShift, lora } = resolved
+  if (shift === null && sampler === null && !resolutionDependentShift && !lora) return null
+  return {
+    ...(sampler !== null ? { sampler } : {}),
+    steps,
+    guidanceScale: cfg,
+    ...(shift !== null ? { shift } : {}),
+    ...(resolutionDependentShift ? { resolutionDependentShift: true } : {}),
+    loras: lora ? [{ file: lora.file, weight: lora.weight, mode: lora.mode }] : [],
+  }
+}
+
+function resolveInputModel(input: ImageInput) {
+  return resolveModelConfig(input.modelConfig, (msg) => {
+    throw new AiFailure('DRAW_INPUT', msg, 422)
+  })
 }
 
 export function drawArgs(input: ImageInput) {
@@ -75,6 +132,8 @@ export function drawArgs(input: ImageInput) {
   ) {
     throw new AiFailure('DRAW_INPUT', '请检查画幅、提示词长度和参考图数量', 422)
   }
+  const resolved = resolveInputModel(input)
+  const override = buildConfigOverride(resolved)
   const [width, height] = sizes[ratio]
   return [
     '-p',
@@ -86,17 +145,18 @@ export function drawArgs(input: ImageInput) {
     '--no-download-missing',
     '--disable-preview',
     '--models-dir',
-    join(root, 'models'),
+    modelsDirFor(resolved.entry.id),
     '--model',
-    model,
+    resolved.entry.file,
     '--width',
     String(width),
     '--height',
     String(height),
+    ...(override ? ['--config-file', 'config.json'] : []),
     '--steps',
-    '4',
+    String(resolved.steps),
     '--cfg',
-    '1',
+    String(resolved.cfg),
     '--seed',
     String(seed),
     '--prompt-file',
@@ -253,15 +313,20 @@ export async function generateImage(
   signal: AbortSignal,
   repair?: Buffer,
 ): Promise<Buffer> {
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(360_000)])
+  const resolved = resolveInputModel(input)
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(resolved.entry.timeoutMs)])
   if (limit.aborted) throw aborted()
   const args = drawArgs(input)
+  const override = buildConfigOverride(resolved)
   const base = resolve(process.env.STUDIO_DATA_DIR || '.local', 'ai', 'tmp')
   let dir: string | undefined
   try {
-    await inspectDrawing(limit)
+    await inspectModel(resolved.entry.id, limit, resolved.lora?.file)
     await mkdir(base, { recursive: true, mode: 0o700 })
     dir = await mkdtemp(join(base, 'draw-'))
+    if (override) {
+      await writeFile(join(dir, 'config.json'), JSON.stringify(override), { flag: 'wx', mode: 0o400 })
+    }
     const prepared = await prepareDrawingReferences(input, limit, repair)
     for (const [i, copy] of prepared.entries()) {
       await writeFile(join(dir, 'ref' + i + '.png'), copy, { flag: 'wx', mode: 0o400 })

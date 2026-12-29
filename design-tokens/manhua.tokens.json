@@ -1,0 +1,84 @@
+{
+  "$metadata": {
+    "name": "画间 Manhua Studio — 纸本水墨 Design Tokens",
+    "version": "0.1.0",
+    "source": "app/global.css, app/(private)/studio.css, components/ai/Studio.module.css"
+  },
+  "color": {
+    "surface": {
+      "canvas": { "$value": "#faf9f6", "$type": "color", "$description": "--bg 页面底色" },
+      "paper": { "$value": "#fffcf7", "$type": "color", "$description": "--paper 纸张主面" },
+      "card": { "$value": "#ffffff", "$type": "color", "$description": "卡片与弹层背景" },
+      "subtle": { "$value": "#f6f5f0", "$type": "color", "$description": "浅灰纸感面板背景" },
+      "input": { "$value": "#fdfcf9", "$type": "color", "$description": "表单输入框底色" },
+      "header": { "$value": "#fffcf8", "$type": "color", "$description": "顶栏磨砂底色" },
+      "quote": { "$value": "#f8f6f1", "$type": "color", "$description": "引用与分镜原文底色" }
+    },
+    "ink": {
+      "primary": { "$value": "#172536", "$type": "color", "$description": "--ink 墨色主文字" },
+      "secondary": { "$value": "#354456", "$type": "color", "$description": "次级按钮与操作文字" },
+      "muted": { "$value": "#68717c", "$type": "color", "$description": "--muted 辅助说明文字" },
+      "subtle": { "$value": "#79818c", "$type": "color", "$description": "图标与占位符" },
+      "inverse": { "$value": "#ffffff", "$type": "color", "$description": "深色/强调按钮反白文字" }
+    },
+    "border": {
+      "line": { "$value": "#e1e1dc", "$type": "color", "$description": "--line 默认分割线" },
+      "control": { "$value": "#dbdcd7", "$type": "color", "$description": "按钮与控件边框" },
+      "input": { "$value": "#d8d5ce", "$type": "color", "$description": "输入框边框" },
+      "strong": { "$value": "#a09080", "$type": "color", "$description": "悬停强调边框" },
+      "quote-bar": { "$value": "#c8b59e", "$type": "color", "$description": "原文引用左侧竖线" }
+    },
+    "brand": {
+      "fire": { "$value": "#d8492c", "$type": "color", "$description": "--fire 朱红主强调色" },
+      "fire-hover": { "$value": "#bb381f", "$type": "color", "$description": "主强调悬停" },
+      "fire-soft": { "$value": "#fff1e8", "$type": "color", "$description": "选中态浅朱红底" },
+      "fire-ink": { "$value": "#a3371c", "$type": "color", "$description": "选中态深朱红文字" },
+      "fire-focus": { "$value": "#e57555", "$type": "color", "$description": "键盘焦点外轮廓" }
+    },
+    "semantic": {
+      "ok-bg": { "$value": "#e7f3ec", "$type": "color", "$description": "复核通过/在线背景" },
+      "ok-ink": { "$value": "#1f6a45", "$type": "color", "$description": "复核通过/在线文字" },
+      "warn-bg": { "$value": "#f8f1da", "$type": "color", "$description": "已重画/提示背景" },
+      "warn-ink": { "$value": "#93621a", "$type": "color", "$description": "已重画/提示文字" },
+      "error-bg": { "$value": "#faeae0", "$type": "color", "$description": "异常/失败背景" },
+      "error-ink": { "$value": "#bd3315", "$type": "color", "$description": "异常/失败文字" },
+      "info-bg": { "$value": "#e7efee", "$type": "color", "$description": "同景续拍/参考背景" },
+      "info-ink": { "$value": "#36666b", "$type": "color", "$description": "同景续拍/参考文字" },
+      "ai-bg": { "$value": "#eaeaf5", "$type": "color", "$description": "模型/LoRA 标签背景" },
+      "ai-ink": { "$value": "#646292", "$type": "color", "$description": "模型/LoRA 标签文字" }
+    }
+  },
+  "fontFamilies": {
+    "serif": { "$value": "Noto Serif SC", "$type": "fontFamilies", "$description": "品牌与标题衬线（代码回退 Songti SC / STSong）" },
+    "sans": { "$value": "Noto Sans SC", "$type": "fontFamilies", "$description": "界面与正文无衬线（代码回退 PingFang SC / Microsoft Yahei）" }
+  },
+  "fontSizes": {
+    "xs": { "$value": "12px", "$type": "fontSizes" },
+    "sm": { "$value": "13px", "$type": "fontSizes" },
+    "base": { "$value": "14px", "$type": "fontSizes" },
+    "md": { "$value": "15px", "$type": "fontSizes" },
+    "lg": { "$value": "17px", "$type": "fontSizes" },
+    "xl": { "$value": "21px", "$type": "fontSizes" },
+    "2xl": { "$value": "25px", "$type": "fontSizes" },
+    "display": { "$value": "32px", "$type": "fontSizes" }
+  },
+  "borderRadius": {
+    "sm": { "$value": "6px", "$type": "borderRadius" },
+    "md": { "$value": "8px", "$type": "borderRadius" },
+    "lg": { "$value": "10px", "$type": "borderRadius" },
+    "xl": { "$value": "12px", "$type": "borderRadius" },
+    "2xl": { "$value": "15px", "$type": "borderRadius" },
+    "dialog": { "$value": "18px", "$type": "borderRadius" },
+    "pill": { "$value": "999px", "$type": "borderRadius" }
+  },
+  "spacing": {
+    "1": { "$value": "4px", "$type": "spacing" },
+    "2": { "$value": "8px", "$type": "spacing" },
+    "3": { "$value": "12px", "$type": "spacing" },
+    "4": { "$value": "16px", "$type": "spacing" },
+    "5": { "$value": "20px", "$type": "spacing" },
+    "6": { "$value": "24px", "$type": "spacing" },
+    "8": { "$value": "32px", "$type": "spacing" },
+    "10": { "$value": "40px", "$type": "spacing" }
+  }
+}

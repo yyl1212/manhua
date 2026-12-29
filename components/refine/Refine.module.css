@@ -233,6 +233,23 @@
   font-weight: 600;
   color: #a3371c;
 }
+.adoptBtn {
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink, #172536);
+  color: var(--paper, #fffcf7);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.adoptBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .fireBtn {
   height: 42px;
   border: 0;

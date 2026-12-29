@@ -174,6 +174,10 @@
   border-radius: 10px;
   background: #fbf9f5;
   border: 1px solid #ece6db;
+  transition: border-color 0.15s;
+}
+.beatRow:hover {
+  border-color: var(--fire, #c84025);
 }
 .beatIdx {
   font-size: 11px;
@@ -273,6 +277,61 @@
 .empty {
   color: #8f8779;
   font-size: 13px;
+}
+.applyRecapBtn {
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fire, #c84025);
+  color: var(--paper, #fffcf7);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.applyRecapBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.addEpBtn {
+  height: 34px;
+  border: 1px dashed #c8bcae;
+  background: transparent;
+  border-radius: 9px;
+  color: var(--ink-2, #354456);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.addEpBtn:hover {
+  border-color: var(--fire, #c84025);
+  color: var(--fire-ink, #a3371c);
+}
+.addForm {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--paper, #fffcf7);
+  border: 1px solid var(--line, #e3ddd3);
+}
+.addForm input {
+  width: 100%;
+  border: 1px solid #dfd8cc;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.addFormBtns {
+  display: flex;
+  gap: 6px;
 }
 @media (max-width: 1000px) {
   .body {

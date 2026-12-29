@@ -1,28 +1,31 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Brush, Download, Eraser, RotateCcw } from 'lucide-react'
+import { Brush, Check, Download, Eraser, RotateCcw } from 'lucide-react'
 import WorkspaceTopbar from '@/components/WorkspaceTopbar'
+import type { AiSettings } from '@/lib/ai/types'
+import { imageSizes } from '@/lib/layout'
 import type { Chapter } from '@/lib/types'
 import { applyQuickFix, quickFixes } from '@/lib/ai/quick-fix'
-import { problem, useAiActivity } from '@/components/ai/activity'
+import { api, problem, useAiActivity } from '@/components/ai/activity'
 import { resultUrl } from '@/components/ai/ImageCandidates'
 import css from './Refine.module.css'
 
 type Tool = 'brush' | 'eraser'
 
 export default function RefineCanvas({
-  chapter,
+  initialChapter,
+  initialSettings,
   initialIndex,
 }: {
-  chapter: Chapter
+  initialChapter: Chapter
+  initialSettings: AiSettings
   initialIndex: number
 }) {
+  const [chapter, setChapter] = useState(initialChapter)
   const [index, setIndex] = useState(initialIndex)
   const [tool, setTool] = useState<Tool>('brush')
   const [brushSize, setBrushSize] = useState(44)
-  const [strength, setStrength] = useState(0.62)
-  const [feather, setFeather] = useState(16)
   const [split, setSplit] = useState(50)
   const [instruction, setInstruction] = useState('')
   const [selectedId, setSelectedId] = useState('')
@@ -32,9 +35,15 @@ export default function RefineCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const panel = chapter.panels[index] ?? chapter.panels[0]
-  const { jobs, remember, send } = useAiActivity(chapter.id, true)
+  const spec = initialSettings.specs.find((s) => s.panelId === panel.id)
+  const [canvasW, canvasH] = spec ? imageSizes[spec.ratio] : [1024, 1024]
+
+  const { jobs, refresh, remember, send } = useAiActivity(chapter.id, true)
   const candidates = useMemo(
-    () => jobs.filter((j) => j.kind === 'panel' && j.target === panel.id && j.status === 'ready' && j.resultId).slice(0, 4),
+    () =>
+      jobs
+        .filter((j) => j.kind === 'panel' && j.target === panel.id && j.status === 'ready' && j.resultId)
+        .slice(0, 4),
     [jobs, panel.id],
   )
   const afterJob = candidates.find((j) => j.id === selectedId) ?? candidates[0] ?? null
@@ -96,7 +105,27 @@ export default function RefineCanvas({
         stable: true,
       })
       remember(job as Parameters<typeof remember>[0])
-      setMsg('已提交定向重绘任务，返回纸桌工作室可查看最新候选。')
+      setMsg('已提交定向重绘任务，完成后可在下方胶片选择并采纳。')
+    } catch (e) {
+      setMsg(problem(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function adoptCandidate() {
+    if (!afterJob?.resultId || afterJob.applied) return
+    setBusy(true)
+    setMsg('')
+    try {
+      const res = await api<{ chapter: Chapter }>(`/api/ai/results/${afterJob.resultId}/apply`, {
+        key: crypto.randomUUID(),
+        revision: chapter.revision,
+        confirmImage: panel.image,
+      })
+      setChapter(res.chapter)
+      setMsg(`已采纳候选（种子 ${afterJob.seed ?? '—'}）。`)
+      await refresh()
     } catch (e) {
       setMsg(problem(e))
     } finally {
@@ -146,7 +175,6 @@ export default function RefineCanvas({
       />
 
       <div className={css.body}>
-        {/* Left Brush Tools */}
         <aside className={css.tools}>
           <button
             type="button"
@@ -170,11 +198,12 @@ export default function RefineCanvas({
           </button>
         </aside>
 
-        {/* Center A/B Split + Interactive Mask Canvas */}
         <main className={css.center}>
           <div className={css.sheet}>
             <div className={css.sheetHead}>
-              <span>A / B 卷帘对比 · 直接在画布涂抹遮罩</span>
+              <span>
+                A / B 卷帘对比 · 画幅 {canvasW}×{canvasH} · 可直接涂抹遮罩导出
+              </span>
               <label className={css.splitControl}>
                 卷帘 {split}%
                 <input
@@ -186,7 +215,7 @@ export default function RefineCanvas({
                 />
               </label>
             </div>
-            <div className={css.stage}>
+            <div className={css.stage} style={{ aspectRatio: `${canvasW} / ${canvasH}` }}>
               {afterUrl ? (
                 <img src={afterUrl} alt="候选 B" className={css.baseImg} />
               ) : (
@@ -200,8 +229,8 @@ export default function RefineCanvas({
               <i className={css.curtainLine} style={{ left: `${split}%` }} />
               <canvas
                 ref={canvasRef}
-                width={768}
-                height={768}
+                width={canvasW}
+                height={canvasH}
                 className={css.maskCanvas}
                 onPointerDown={(e) => {
                   setDrawing(true)
@@ -235,9 +264,8 @@ export default function RefineCanvas({
           </div>
         </main>
 
-        {/* Right Inspector */}
         <aside className={css.inspector}>
-          <h3>复核修正与遮罩参数</h3>
+          <h3>复核修正与定向重绘</h3>
           <div className={css.fixGrid}>
             {quickFixes.map((item) => (
               <button
@@ -270,31 +298,20 @@ export default function RefineCanvas({
               onChange={(e) => setBrushSize(Number(e.target.value))}
             />
           </label>
-          <label className={css.slider}>
-            重绘幅度 Strength：{strength.toFixed(2)}
-            <input
-              type="range"
-              min={0.1}
-              max={1}
-              step={0.02}
-              value={strength}
-              onChange={(e) => setStrength(Number(e.target.value))}
-            />
-          </label>
-          <label className={css.slider}>
-            边缘羽化 Feather：{feather}px
-            <input
-              type="range"
-              min={0}
-              max={48}
-              value={feather}
-              onChange={(e) => setFeather(Number(e.target.value))}
-            />
-          </label>
           <small className={css.note}>
-            提示：当前本机工作进程使用「当前图参考 + 定向修正词」重绘；遮罩 PNG 可导出用于 Draw Things 桌面端精确局部修图。
+            提示：当前本机工作进程使用「当前图参考 + 定向修正词」整图重绘；画布遮罩按画格真实比例生成，可导出 PNG 用于 Draw Things 桌面端局部修图。
           </small>
           {msg && <p className={css.msg}>{msg}</p>}
+          {afterJob && !afterJob.applied && (
+            <button
+              type="button"
+              className={css.adoptBtn}
+              disabled={busy}
+              onClick={() => void adoptCandidate()}
+            >
+              <Check size={14} /> 采纳当前候选
+            </button>
+          )}
           <button
             type="button"
             className={css.fireBtn}

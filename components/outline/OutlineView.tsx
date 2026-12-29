@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { BookOpen, RefreshCw } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { BookOpen, Check, Plus, RefreshCw } from 'lucide-react'
 import WorkspaceTopbar from '@/components/WorkspaceTopbar'
 import { chunkStory } from '@/lib/ai/story-chunks'
+import type { AiSettings } from '@/lib/ai/types'
 import type { Chapter } from '@/lib/types'
 import css from './Outline.module.css'
 
@@ -11,18 +12,22 @@ export default function OutlineView({
   workId,
   workTitle,
   mode,
-  chapters,
+  chapters: initialChapters,
 }: {
   workId: string
   workTitle: string
   mode: 'single' | 'serial'
   chapters: Chapter[]
 }) {
-  const [activeId, setActiveId] = useState(chapters[0]?.id ?? '')
+  const [chapters, setChapters] = useState(initialChapters)
+  const [activeId, setActiveId] = useState(initialChapters[0]?.id ?? '')
   const [chunkIdx, setChunkIdx] = useState(0)
   const [recap, setRecap] = useState('')
   const [basedOn, setBasedOn] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
   const [msg, setMsg] = useState('')
 
   const active = chapters.find((c) => c.id === activeId) ?? chapters[0]
@@ -49,6 +54,68 @@ export default function OutlineView({
     }
   }
 
+  async function applyRecap() {
+    if (!active || !recap) return
+    setWriting(true)
+    setMsg('')
+    try {
+      const getRes = await fetch(`/api/chapters/${active.id}/ai-settings`, { cache: 'no-store' })
+      const settings = (await getRes.json().catch(() => null)) as (AiSettings & { error?: string }) | null
+      if (!getRes.ok || !settings) throw new Error(settings?.error || '读取本话设定失败')
+      const putRes = await fetch(`/api/chapters/${active.id}/ai-settings`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          revision: active.revision,
+          settings: { ...settings, previous: recap.slice(0, 2000) },
+        }),
+      })
+      const saved = (await putRes.json().catch(() => null)) as
+        | { chapter?: Chapter; error?: string }
+        | null
+      if (!putRes.ok || !saved?.chapter) throw new Error(saved?.error || '写入前情失败')
+      setChapters((all) => all.map((c) => (c.id === saved.chapter!.id ? saved.chapter! : c)))
+      setMsg(`已写入第 ${active.number} 话的前情设定。`)
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : '写入前情失败')
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  async function addEpisode(e: FormEvent) {
+    e.preventDefault()
+    if (!newTitle.trim() || busy) return
+    setBusy(true)
+    setMsg('')
+    try {
+      const res = await fetch('/api/chapters', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workId,
+          title: newTitle.trim(),
+          template: 'drama',
+          story: '',
+        }),
+      })
+      const created = (await res.json().catch(() => null)) as (Chapter & { error?: string }) | null
+      if (!res.ok || !created?.id) throw new Error(created?.error || '新增章节失败')
+      setChapters((all) => [...all, created].sort((a, b) => a.number - b.number))
+      setActiveId(created.id)
+      setChunkIdx(0)
+      setRecap('')
+      setBasedOn([])
+      setNewTitle('')
+      setNewOpen(false)
+      setMsg(`已新增第 ${created.number} 话《${created.title}》`)
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : '新增章节失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className={css.shell}>
       <WorkspaceTopbar
@@ -58,9 +125,7 @@ export default function OutlineView({
         navItems={[
           { href: `/studio/works/${workId}/bible`, label: '设定集' },
           { href: `/studio/works/${workId}/outline`, label: '大纲', active: true },
-          ...(active
-            ? [{ href: `/studio/episodes/${active.id}/desk`, label: '纸桌绘稿' }]
-            : []),
+          ...(active ? [{ href: `/studio/episodes/${active.id}/desk`, label: '纸桌绘稿' }] : []),
         ]}
       />
 
@@ -94,6 +159,38 @@ export default function OutlineView({
               )
             })}
           </div>
+
+          {mode === 'serial' &&
+            (newOpen ? (
+              <form className={css.addForm} onSubmit={(e) => void addEpisode(e)}>
+                <input
+                  value={newTitle}
+                  maxLength={80}
+                  required
+                  placeholder="新章节标题"
+                  onChange={(e) => setNewTitle(e.target.value)}
+                />
+                <div className={css.addFormBtns}>
+                  <button type="submit" disabled={busy} className={css.fireBtn}>
+                    创建
+                  </button>
+                  <button
+                    type="button"
+                    className={css.ghostBtn}
+                    onClick={() => {
+                      setNewOpen(false)
+                      setNewTitle('')
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button type="button" className={css.addEpBtn} onClick={() => setNewOpen(true)}>
+                <Plus size={14} /> 新增一话
+              </button>
+            ))}
         </aside>
 
         <main className={css.center}>
@@ -104,7 +201,7 @@ export default function OutlineView({
                   <h1>
                     第 {active.number} 话 · {active.title}
                   </h1>
-                  <p>长故事语义分段预览，按段落换行与句末安全切分。</p>
+                  <p>长故事语义分段预览，按段落换行与句末安全切分。点击画格可直达纸桌。</p>
                 </div>
                 <div className={css.headBtns}>
                   <a href={`/studio/episodes/${active.id}`} className={css.ghostBtn}>
@@ -140,14 +237,20 @@ export default function OutlineView({
                 <p className={css.empty}>本话还没有填写故事原文。</p>
               )}
 
-              <h3>本话画格进度（{painted} / {total}）</h3>
+              <h3>
+                本话画格进度（{painted} / {total}）
+              </h3>
               <div className={css.progTrack}>
                 <i style={{ width: total ? `${Math.round((painted / total) * 100)}%` : '0%' }} />
               </div>
 
               <div className={css.beats}>
                 {active.panels.map((p, i) => (
-                  <div key={p.id} className={css.beatRow}>
+                  <a
+                    key={p.id}
+                    href={`/studio/episodes/${active.id}/desk?panel=${p.id}`}
+                    className={css.beatRow}
+                  >
                     <span className={css.beatIdx}>格 {String(i + 1).padStart(2, '0')}</span>
                     <div className={css.beatCopy}>
                       <strong>{p.description || '未填写画面描述'}</strong>
@@ -156,7 +259,7 @@ export default function OutlineView({
                     <em className={p.image ? css.doneTag : css.todoTag}>
                       {p.image ? '已配图' : '待绘'}
                     </em>
-                  </div>
+                  </a>
                 ))}
               </div>
             </div>
@@ -179,7 +282,18 @@ export default function OutlineView({
           </button>
           {msg && <p className={css.msg}>{msg}</p>}
           {recap ? (
-            <pre className={css.recapBox}>{recap}</pre>
+            <>
+              <pre className={css.recapBox}>{recap}</pre>
+              <button
+                type="button"
+                className={css.applyRecapBtn}
+                disabled={writing || !active}
+                onClick={() => void applyRecap()}
+              >
+                <Check size={14} />
+                {writing ? '写入中…' : '写入本话前情设定'}
+              </button>
+            </>
           ) : (
             <div className={css.recapEmpty}>
               <BookOpen size={24} strokeWidth={1.3} />

@@ -72,7 +72,13 @@ export type ImageInput = {
   references: string[]
   fingerprints?: string[]
 }
-export type AiStatus = { enabled: boolean; online: boolean; storyboard: string | null; image: string | null }
+export type AiStatus = {
+  enabled: boolean
+  online: boolean
+  storyboard: string | null
+  image: string | null
+  models?: Partial<Record<ImageModelId, string | null>>
+}
 export type JobKind = 'storyboard' | 'character' | 'panel'
 export type JobState = 'queued' | 'running' | 'ready' | 'canceling' | 'canceled' | 'failed' | 'interrupted'
 export const portraitViews = { angle: '斜侧面', front: '正面', side: '侧面' } as const

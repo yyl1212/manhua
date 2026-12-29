@@ -333,17 +333,77 @@
 .work .small-info {
   font-size: 13px;
   color: var(--muted);
-  margin-bottom: 22px;
+  margin-bottom: 16px;
   overflow-wrap: anywhere;
 }
 .work-actions {
   margin-top: auto;
-  flex-wrap: wrap;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.work-actions a,
-.work-actions button {
+.work-actions-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.work-actions-main a,
+.work-actions-main button {
+  height: 38px;
   font-size: 13px;
-  padding: 8px 12px;
+  padding: 0 14px;
+  border-radius: 9px;
+}
+.work-actions-main > .dark-btn:not(:only-child) {
+  flex: 1;
+}
+.work-actions-main > .dark-btn:only-child {
+  min-width: 108px;
+}
+.work-actions-main > .muted-btn {
+  color: #394452;
+  border-color: #d8d4cc;
+}
+.library .work-actions-main svg {
+  width: 15px;
+  height: 15px;
+}
+.work-actions-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #f0ede7;
+}
+.work-actions-sub .sub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: #f6f3ee;
+  color: #525b66;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.work-actions-sub .sub-link:hover {
+  background: #fff3ee;
+  border-color: #f0cfc3;
+  color: var(--fire);
+}
+.library .work-actions-sub .sub-link svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.85;
 }
 .chapter-links {
   margin-top: 18px;
@@ -541,12 +601,25 @@
     min-height: 151px;
   }
   .work-actions {
+    gap: 8px;
+  }
+  .work-actions-main {
     gap: 6px;
   }
-  .work-actions a,
-  .work-actions button {
-    padding: 7px;
+  .work-actions-main a,
+  .work-actions-main button {
+    height: 34px;
+    padding: 0 10px;
     font-size: 12px;
+  }
+  .work-actions-sub {
+    gap: 5px;
+    padding-top: 8px;
+  }
+  .work-actions-sub .sub-link {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
   }
   .library .work-actions svg {
     display: none;

@@ -17,6 +17,8 @@ import {
   Download,
   Check,
   UsersRound,
+  LayoutGrid,
+  ListTree,
 } from 'lucide-react'
 import type { Summary } from '@/lib/summary'
 
@@ -242,52 +244,69 @@ function Card({
             {first.topics.join(' / ') || templates[first.template].label}　·　
             {new Date(first.updatedAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}
           </p>
-          <div className="row work-actions">
-            <a className="dark-btn" href={url(first)}>
-              {edit ? (
-                <>
-                  <PencilLine />
-                  继续创作
-                </>
-              ) : (
-                <>
-                  <BookOpen />
-                  阅读
-                </>
-              )}
-            </a>
-            {edit && (
-              <>
+          <div className="work-actions">
+            <div className="work-actions-main">
+              <a className="dark-btn" href={url(first)}>
+                {edit ? (
+                  <>
+                    <PencilLine />
+                    继续创作
+                  </>
+                ) : (
+                  <>
+                    <BookOpen />
+                    阅读
+                  </>
+                )}
+              </a>
+              {edit && (
                 <a className="muted-btn" href={'/studio/episodes/' + first.id}>
+                  <LayoutGrid />
                   分镜编辑
                 </a>
-                <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
+              )}
+              {!edit && first.publicationId && !serial && (
+                <a
+                  href={'/api/chapters/' + first.id + '/export'}
+                  className="muted-btn"
+                  title="下载公众号素材包"
+                >
+                  <Download />
+                  导出 ZIP
+                </a>
+              )}
+            </div>
+            {edit && (
+              <div className="work-actions-sub">
+                <a className="sub-link" href={'/studio/works/' + first.workId + '/bible'}>
                   <UsersRound />
                   设定集
                 </a>
-                <a className="muted-btn" href={'/studio/works/' + first.workId + '/outline'}>
+                <a className="sub-link" href={'/studio/works/' + first.workId + '/outline'}>
+                  <ListTree />
                   大纲
                 </a>
-              </>
-            )}
-            {edit && serial && (
-              <button
-                className="muted-btn"
-                onClick={() => add({ template: first.template, parent: first })}
-              >
-                <Plus />
-                新增一话
-              </button>
-            )}
-            {first.publicationId && !serial && (
-              <a
-                href={'/api/chapters/' + first.id + '/export'}
-                className="muted-btn"
-                title="下载公众号素材包"
-              >
-                <Download />
-                导出 ZIP
-              </a>
+                {serial && (
+                  <button
+                    type="button"
+                    className="sub-link"
+                    onClick={() => add({ template: first.template, parent: first })}
+                  >
+                    <Plus />
+                    新增一话
+                  </button>
+                )}
+                {first.publicationId && !serial && (
+                  <a
+                    href={'/api/chapters/' + first.id + '/export'}
+                    className="sub-link"
+                    title="下载公众号素材包"
+                  >
+                    <Download />
+                    导出 ZIP
+                  </a>
+                )}
+              </div>
             )}
           </div>
         </div>

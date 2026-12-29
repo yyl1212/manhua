@@ -215,7 +215,7 @@ function Card({
   add: (start: Create) => void
 }) {
   const [first] = chapters
-  const url = (c: Summary) => (edit ? '/studio/episodes/' : '/read/') + c.id
+  const url = (c: Summary) => (edit ? `/studio/episodes/${c.id}/desk` : '/read/' + c.id)
   const serial = first.mode === 'serial'
   const byNumber = [...chapters].sort((a, b) => a.number - b.number)
   const title = serial ? first.workTitle : first.title
@@ -258,8 +258,8 @@ function Card({
             </a>
             {edit && (
               <>
-                <a className="muted-btn" href={'/studio/episodes/' + first.id + '/desk'}>
-                  纸桌
+                <a className="muted-btn" href={'/studio/episodes/' + first.id}>
+                  分镜编辑
                 </a>
                 <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
                   <UsersRound />

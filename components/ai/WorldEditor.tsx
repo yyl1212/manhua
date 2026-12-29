@@ -4,6 +4,7 @@ import { artStyles } from '@/lib/ai/art-style'
 import type { AiSettings, Profile, World } from '@/lib/ai/types'
 import type { Panel } from '@/lib/types'
 import ReferenceCrop from './ReferenceCrop'
+import BibleImport from './BibleImport'
 import css from './Studio.module.css'
 
 export type Upload = (file: File, onImage: (url: string) => void) => void
@@ -95,6 +96,7 @@ export function ReferencePicker({
 }
 
 type WorldProps = {
+  workId?: string
   settings: AiSettings
   panels: Panel[]
   character: Profile | undefined
@@ -105,6 +107,7 @@ type WorldProps = {
 }
 
 export default function WorldEditor({
+  workId,
   settings,
   panels,
   character,
@@ -178,6 +181,7 @@ export default function WorldEditor({
     <div className={css.stack}>
       <div className={css.row}>
         <h3>本话设定</h3>
+        {workId && <BibleImport workId={workId} settings={settings} change={change} />}
         {library.length > 0 && (
           <select
             aria-label="沿用其他版本的设定"

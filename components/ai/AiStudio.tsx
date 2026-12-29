@@ -669,6 +669,7 @@ export default function AiStudio({
             )}
             {settings && tab === 'world' && (
               <WorldEditor
+                workId={chapter.workId}
                 settings={settings}
                 change={setSettings}
                 panels={chapter.panels}

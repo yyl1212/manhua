@@ -16,6 +16,7 @@ import {
   FileImage,
   Download,
   Check,
+  UsersRound,
 } from 'lucide-react'
 import type { Summary } from '@/lib/summary'
 
@@ -255,6 +256,12 @@ function Card({
                 </>
               )}
             </a>
+            {edit && (
+              <a className="muted-btn" href={'/studio/works/' + first.workId + '/bible'}>
+                <UsersRound />
+                设定集
+              </a>
+            )}
             {edit && serial && (
               <button
                 className="muted-btn"

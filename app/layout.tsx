@@ -2,7 +2,7 @@ import './global.css'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: '画间 · 漫画工作台',
+  title: '墨格 · InkGrid — 漫画工作台',
   description: '私人的漫画创作空间',
   robots: { index: false, follow: false },
 }

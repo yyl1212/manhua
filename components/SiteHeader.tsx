@@ -55,7 +55,7 @@ export default function SiteHeader({ admin }: { admin: string }) {
     <>
       <header className="site-head">
         <div>
-          <a href="/studio" aria-label="画间首页">
+          <a href="/studio" aria-label="墨格首页">
             <Logo />
           </a>
           <nav>

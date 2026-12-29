@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Check, Undo2, UserRound } from 'lucide-react'
 import { ratios, type AiJob, type AiSettings, type PanelSpec } from '@/lib/ai/types'
 import { imageSizes } from '@/lib/layout'
@@ -193,10 +194,25 @@ export default function ImageCandidates({
 }) {
   const list = candidates.filter((j) => j.resultId && j.status === 'ready')
   const job = list.find((j) => j.id === selected) ?? list[0]
+  useEffect(() => {
+    if (list.length <= 1) return
+    function onKey(e: KeyboardEvent) {
+      const el = e.target as HTMLElement | null
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const idx = ['1', '2', '3', '4'].indexOf(e.key)
+      if (idx >= 0 && list[idx]) select(list[idx].id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [list, select])
   if (!job) return null
   return (
     <div className={css.stack}>
-      <h3>比较候选 · {list.length} 张</h3>
+      <div className={css.row}>
+        <h3>比较候选 · {list.length} 张</h3>
+        {list.length > 1 && <small>按 1–{Math.min(4, list.length)} 键快速切换</small>}
+      </div>
       {list.length > 1 && (
         <div className={css.strip}>
           {list.map((j, i) => (

@@ -32,6 +32,9 @@ import { makeFrames, isManga, comicPages, resizePlan } from '@/lib/layout'
 import { CastReviewOption, runsUrl, type CastOption } from './AutoRun'
 import { api, isActive, problem, stateText, type useAiActivity } from './activity'
 import ArtStylePicker from './ArtStylePicker'
+import ModelPicker from './ModelPicker'
+import QuickFixBar from './QuickFixBar'
+import { modelLabel } from '@/lib/ai/quick-fix'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
 import StoryboardReview from './StoryboardReview'
@@ -170,6 +173,7 @@ export default function AiStudio({
   const image = tab === 'world' ? (character?.image ?? null) : current.image
   const artChanged =
     (settings?.artStyle ?? 'auto') !== (saved?.artStyle ?? 'auto') || settings?.style !== saved?.style
+  const modelChanged = JSON.stringify(settings?.imageModel) !== JSON.stringify(saved?.imageModel)
   const artFrames =
     tab === 'story' ? frames : tab === 'panel' ? [current.frame] : chapter.panels.map((p) => p.frame)
 
@@ -490,15 +494,23 @@ export default function AiStudio({
           <fieldset disabled={locked}>
             {tab !== 'history' && reason && <div className={css.warning}>{reason}</div>}
             {settings && tab !== 'history' && (
-              <ArtStylePicker
-                settings={settings}
-                change={setSettings}
-                changed={artChanged}
-                hasResults={hasArt || jobs.some((j) => !j.applied && (j.resultId || isActive(j)))}
-                mono={artFrames.some((f) => isManga(f?.layout) && !f?.manga?.color)}
-                colorize={tab === 'story' ? colorize : undefined}
-                editWorld={tab === 'world' ? undefined : () => navigate('world')}
-              />
+              <>
+                <ArtStylePicker
+                  settings={settings}
+                  change={setSettings}
+                  changed={artChanged}
+                  hasResults={hasArt || jobs.some((j) => !j.applied && (j.resultId || isActive(j)))}
+                  mono={artFrames.some((f) => isManga(f?.layout) && !f?.manga?.color)}
+                  colorize={tab === 'story' ? colorize : undefined}
+                  editWorld={tab === 'world' ? undefined : () => navigate('world')}
+                />
+                <ModelPicker
+                  settings={settings}
+                  change={setSettings}
+                  changed={modelChanged}
+                  hasResults={hasArt || jobs.some((j) => !j.applied && (j.resultId || isActive(j)))}
+                />
+              </>
             )}
             {settings && tab === 'story' && (
               <>
@@ -701,6 +713,11 @@ export default function AiStudio({
                   upload={upload}
                   editWorld={() => navigate('world')}
                 />
+                <QuickFixBar
+                  highlight={job?.castIssue}
+                  instruction={options.instruction}
+                  onApply={(instruction) => setOptions({ ...options, instruction })}
+                />
                 {trigger(
                   '生成本格',
                   !current.description.trim() ||
@@ -742,6 +759,9 @@ export default function AiStudio({
                       <div>
                         <strong>
                           {title} · {j.applied ? '曾采纳' : stateText[j.status]}
+                          {j.kind !== 'storyboard' && (
+                            <span className={css.modelTag}>{modelLabel(j.modelId)}</span>
+                          )}
                         </strong>
                         <small>{new Date(j.createdAt).toLocaleString('zh-CN')}</small>
                         {j.sceneReference && <small>真人电影 · 同场景续拍</small>}

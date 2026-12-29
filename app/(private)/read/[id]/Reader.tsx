@@ -60,7 +60,8 @@ export default function Reader({
   const end = visible[visible.length - 1]
   const next = groups[group + 1]?.[0]
   const previous = groups[group - 1]?.[0]
-  const key = 'huajian:reading:' + publicationId
+  const key = 'inkgrid:reading:' + publicationId
+  const legacyKey = 'huajian:reading:' + publicationId
 
   useEffect(() => {
     if (!manga) return
@@ -75,12 +76,12 @@ export default function Reader({
 
   useEffect(() => {
     try {
-      const page = Number(localStorage.getItem(key))
+      const page = Number(localStorage.getItem(key) ?? localStorage.getItem(legacyKey))
       if (Number.isInteger(page) && page > 1 && page <= count) setResume(page)
     } catch {
       /* 禁用本地存储仍允许阅读。 */
     }
-  }, [key, count])
+  }, [key, legacyKey, count])
 
   const remember = useCallback(
     (page: number) => {

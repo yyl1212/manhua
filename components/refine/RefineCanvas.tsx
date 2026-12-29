@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Brush, Download, Eraser, RotateCcw } from 'lucide-react'
+import { Brush, Download, Eraser, RotateCcw } from 'lucide-react'
+import WorkspaceTopbar from '@/components/WorkspaceTopbar'
 import type { Chapter } from '@/lib/types'
 import { applyQuickFix, quickFixes } from '@/lib/ai/quick-fix'
 import { problem, useAiActivity } from '@/components/ai/activity'
@@ -105,45 +106,44 @@ export default function RefineCanvas({
 
   return (
     <div className={css.shell}>
-      <header className={css.topbar}>
-        <div className={css.headLeft}>
-          <a href={`/studio/episodes/${chapter.id}/desk`} className={css.back}>
-            <ArrowLeft size={16} />
-          </a>
-          <span className={css.seal}>格</span>
-          <strong>局部精修与 A/B 对比</strong>
-          <small>
-            第 {index + 1} / {chapter.panels.length} 格
-          </small>
-          <button
-            type="button"
-            className={css.exportBtn}
-            disabled={index <= 0}
-            onClick={() => {
-              setIndex((i) => Math.max(0, i - 1))
-              setSelectedId('')
-              clearMask()
-            }}
-          >
-            上一格
+      <WorkspaceTopbar
+        backHref={`/studio/episodes/${chapter.id}/desk?panel=${panel.id}`}
+        backTitle="返回纸桌工作台"
+        crumb={`局部精修 · 第 ${index + 1} / ${chapter.panels.length} 格`}
+        leftExtra={
+          <>
+            <button
+              type="button"
+              className={css.exportBtn}
+              disabled={index <= 0}
+              onClick={() => {
+                setIndex((i) => Math.max(0, i - 1))
+                setSelectedId('')
+                clearMask()
+              }}
+            >
+              上一格
+            </button>
+            <button
+              type="button"
+              className={css.exportBtn}
+              disabled={index >= chapter.panels.length - 1}
+              onClick={() => {
+                setIndex((i) => Math.min(chapter.panels.length - 1, i + 1))
+                setSelectedId('')
+                clearMask()
+              }}
+            >
+              下一格
+            </button>
+          </>
+        }
+        right={
+          <button type="button" className={css.exportBtn} onClick={downloadMask}>
+            <Download size={14} /> 导出遮罩 PNG
           </button>
-          <button
-            type="button"
-            className={css.exportBtn}
-            disabled={index >= chapter.panels.length - 1}
-            onClick={() => {
-              setIndex((i) => Math.min(chapter.panels.length - 1, i + 1))
-              setSelectedId('')
-              clearMask()
-            }}
-          >
-            下一格
-          </button>
-        </div>
-        <button type="button" className={css.exportBtn} onClick={downloadMask}>
-          <Download size={14} /> 导出遮罩 PNG
-        </button>
-      </header>
+        }
+      />
 
       <div className={css.body}>
         {/* Left Brush Tools */}

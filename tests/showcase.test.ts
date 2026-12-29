@@ -1,16 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { createWork } from '../lib/comics'
+import { createChapter, createWork, unpublishChapter } from '../lib/comics'
 import { pool } from '../lib/db'
 import { migrate } from '../lib/ai/db'
 import { AiFailure } from '../lib/ai/types'
 import {
   getChapterVisibilityState,
   getPublicChapter,
+  getPublicReaderData,
   listPublicWorks,
   recordPublicationVersion,
   setChapterVisibility,
+  toPublicCard,
 } from '../lib/showcase'
 
 test(
@@ -82,5 +84,103 @@ test(
     const afterState = await getChapterVisibilityState(draft.id)
     assert.equal(afterState.versions.length, 2)
     assert.equal(afterState.versions[0].versionNumber, 2)
+
+    // 下架必须把 visibility 自动重置为 private，防止下次重新上架悄然公开
+    await setChapterVisibility(draft.id, { visibility: 'public' })
+    const latestDraft = (await db.query<{ revision: number }>(
+      'SELECT revision FROM comic_chapters WHERE id=$1',
+      [draft.id],
+    )).rows[0]
+    await unpublishChapter(draft.id, { revision: latestDraft.revision })
+    const afterUnpub = await getChapterVisibilityState(draft.id)
+    assert.equal(afterUnpub.published, false)
+    assert.equal(afterUnpub.visibility, 'private')
+
+    // 公开连载章节的上一话 / 下一话绝不能泄露相邻的 unlisted 章节
+    const serial1 = await createWork({
+      title: '第一话',
+      mode: 'serial',
+      template: 'drama',
+      topics: ['故事'],
+      story: '公开的第一话。',
+    })
+    const serial2 = await createChapter({
+      workId: serial1.workId,
+      title: '第二话（仅凭链接）',
+      template: 'drama',
+      story: '未公开的第二话。',
+    })
+    const serial3 = await createChapter({
+      workId: serial1.workId,
+      title: '第三话（公开）',
+      template: 'drama',
+      story: '公开的第三话。',
+    })
+    for (const ep of [serial1, serial3]) {
+      await db.query(
+        "UPDATE comic_chapters SET publication=$2::jsonb, visibility='public' WHERE id=$1",
+        [ep.id, JSON.stringify({ ...ep, publicationId: randomUUID() })],
+      )
+    }
+    await db.query(
+      "UPDATE comic_chapters SET publication=$2::jsonb, visibility='unlisted' WHERE id=$1",
+      [serial2.id, JSON.stringify({ ...serial2, publicationId: randomUUID() })],
+    )
+    const r1 = await getPublicReaderData(serial1.id)
+    assert.equal(r1?.nextId, serial3.id)
+    const r3 = await getPublicReaderData(serial3.id)
+    assert.equal(r3?.previousId, serial1.id)
+
+    // 普通单格与日漫分页应分别输出 '格' 和 '页'
+    const normalCard = toPublicCard({
+      id: draft.id,
+      work_id: draft.workId,
+      work_title: draft.workTitle,
+      title: draft.title,
+      number: 1,
+      mode: 'single',
+      topics: [],
+      publication: {
+        ...draft,
+        publicationId: randomUUID(),
+        panels: [
+          { id: 'a', description: '一', dialogue: '', image: null },
+          { id: 'b', description: '二', dialogue: '', image: null },
+        ],
+      },
+      updated_at: new Date(),
+    })
+    assert.equal(normalCard.unit, '格')
+    const mangaCard = toPublicCard({
+      id: draft.id,
+      work_id: draft.workId,
+      work_title: draft.workTitle,
+      title: draft.title,
+      number: 1,
+      mode: 'single',
+      topics: [],
+      publication: {
+        ...draft,
+        publicationId: randomUUID(),
+        panels: [
+          {
+            id: 'a',
+            description: '一',
+            dialogue: '',
+            image: null,
+            frame: { layout: 'manga', ratio: '1:1', start: true },
+          },
+          {
+            id: 'b',
+            description: '二',
+            dialogue: '',
+            image: null,
+            frame: { layout: 'manga', ratio: '1:1', start: false },
+          },
+        ],
+      },
+      updated_at: new Date(),
+    })
+    assert.equal(mangaCard.unit, '页')
   },
 )

@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react'
+import { BookOpen, RefreshCw } from 'lucide-react'
+import WorkspaceTopbar from '@/components/WorkspaceTopbar'
 import { chunkStory } from '@/lib/ai/story-chunks'
 import type { Chapter } from '@/lib/types'
 import css from './Outline.module.css'
@@ -50,24 +51,18 @@ export default function OutlineView({
 
   return (
     <div className={css.shell}>
-      <header className={css.topbar}>
-        <div className={css.leftHead}>
-          <a href="/studio" className={css.back}>
-            <ArrowLeft size={15} />
-          </a>
-          <span className={css.seal}>格</span>
-          <strong>墨格</strong>
-          <i className={css.div} />
-          <span>{workTitle} · 大纲与前情</span>
-        </div>
-        <nav className={css.nav}>
-          <a href={`/studio/works/${workId}/bible`}>设定集</a>
-          <a aria-current="page" href={`/studio/works/${workId}/outline`}>
-            大纲
-          </a>
-          {active && <a href={`/studio/episodes/${active.id}/desk`}>纸桌绘稿</a>}
-        </nav>
-      </header>
+      <WorkspaceTopbar
+        backHref="/studio"
+        backTitle="返回作品列表"
+        crumb={`${workTitle} · 大纲与前情`}
+        navItems={[
+          { href: `/studio/works/${workId}/bible`, label: '设定集' },
+          { href: `/studio/works/${workId}/outline`, label: '大纲', active: true },
+          ...(active
+            ? [{ href: `/studio/episodes/${active.id}/desk`, label: '纸桌绘稿' }]
+            : []),
+        ]}
+      />
 
       <div className={css.body}>
         <aside className={css.rail}>

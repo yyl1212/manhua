@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Globe, Link2, Lock } from 'lucide-react'
 import type { Visibility } from '@/lib/showcase'
+import css from './VisibilityControl.module.css'
 
 const items: { id: Visibility; label: string; icon: typeof Lock }[] = [
   { id: 'private', label: '私密', icon: Lock },
@@ -54,11 +55,7 @@ export default function VisibilityControl({ chapterId }: { chapterId: string }) 
   }
 
   return (
-    <span
-      role="group"
-      aria-label="可见性设置"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
-    >
+    <span role="group" aria-label="可见性设置" className={css.wrap}>
       {items.map(({ id, label, icon: Icon }) => {
         const active = value === id
         return (
@@ -68,18 +65,7 @@ export default function VisibilityControl({ chapterId }: { chapterId: string }) 
             disabled={busy}
             aria-pressed={active}
             onClick={() => void update(id)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '3px 9px',
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 600,
-              border: active ? '1px solid #c84025' : '1px solid #dcd5c9',
-              background: active ? '#fff1e8' : '#fffcf7',
-              color: active ? '#a3371c' : '#555046',
-            }}
+            className={active ? css.btnActive : css.btn}
           >
             <Icon size={12} />
             {label}
@@ -87,17 +73,12 @@ export default function VisibilityControl({ chapterId }: { chapterId: string }) 
         )
       })}
       {value !== 'private' && (
-        <a
-          href={`/showcase/${chapterId}`}
-          target="_blank"
-          rel="noopener"
-          style={{ fontSize: 12, fontWeight: 600, color: '#36666b' }}
-        >
+        <a href={`/showcase/${chapterId}`} target="_blank" rel="noopener" className={css.link}>
           查看公开页 ↗
         </a>
       )}
-      {versions > 0 && <small style={{ color: '#8f8779', fontSize: 11 }}>版本 {versions}</small>}
-      {msg && <small style={{ color: '#a3371c', fontSize: 11 }}>{msg}</small>}
+      {versions > 0 && <span className={css.versionBtn}>版本 {versions}</span>}
+      {msg && <small className={css.msg}>{msg}</small>}
     </span>
   )
 }

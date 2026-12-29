@@ -1,45 +1,9 @@
 .shell {
   min-height: 100vh;
-  background: #efeae1;
-  color: #172536;
+  background: var(--desk, #efeae1);
+  color: var(--ink, #172536);
   display: grid;
   grid-template-rows: 56px minmax(0, 1fr);
-}
-.topbar {
-  height: 56px;
-  padding: 0 22px;
-  background: #fbf9f5;
-  border-bottom: 1px solid #e3ddd3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.headLeft {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.headLeft small {
-  color: #7c7569;
-}
-.back {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  color: #555046;
-}
-.seal {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: #c84025;
-  color: #fffcf7;
-  display: grid;
-  place-items: center;
-  font-family: 'Songti SC', 'STSong', serif;
-  font-weight: 900;
 }
 .exportBtn {
   display: inline-flex;

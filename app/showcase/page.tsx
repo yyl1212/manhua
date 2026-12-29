@@ -80,7 +80,7 @@ export default async function ShowcasePage({
                 <div className={css.featBody}>
                   <small>
                     {featured.mode === 'serial' ? `第 ${featured.number} 话` : '单篇'} ·{' '}
-                    {featured.topics.join(' / ') || '漫画'} · {featured.pageCount} 格
+                    {featured.topics.join(' / ') || '漫画'} · {featured.pageCount} {featured.unit}
                   </small>
                   <h2>
                     {featured.mode === 'serial'
@@ -112,7 +112,7 @@ export default async function ShowcasePage({
                     </div>
                     <div className={css.body}>
                       <small>
-                        {work.topics.join(' / ') || '漫画'} · {work.pageCount} 格
+                        {work.topics.join(' / ') || '漫画'} · {work.pageCount} {work.unit}
                       </small>
                       <h2>{work.mode === 'serial' ? `${work.workTitle} · ${work.title}` : work.title}</h2>
                       <time>

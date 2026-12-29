@@ -7,9 +7,10 @@
   "color": {
     "surface": {
       "canvas": { "$value": "#faf9f6", "$type": "color", "$description": "--bg 页面底色" },
+      "desk": { "$value": "#efeae1", "$type": "color", "$description": "--desk 暖纸桌工作区底色" },
+      "card": { "$value": "#fbf9f5", "$type": "color", "$description": "--card 顶栏与侧栏卡片底色" },
       "paper": { "$value": "#fffcf7", "$type": "color", "$description": "--paper 纸张主面" },
-      "card": { "$value": "#ffffff", "$type": "color", "$description": "卡片与弹层背景" },
-      "subtle": { "$value": "#f6f5f0", "$type": "color", "$description": "浅灰纸感面板背景" },
+      "subtle": { "$value": "#f5f1ea", "$type": "color", "$description": "--subtle 浅暖纸面板背景" },
       "input": { "$value": "#fdfcf9", "$type": "color", "$description": "表单输入框底色" },
       "header": { "$value": "#fffcf8", "$type": "color", "$description": "顶栏磨砂底色" },
       "quote": { "$value": "#f8f6f1", "$type": "color", "$description": "引用与分镜原文底色" }
@@ -22,15 +23,16 @@
       "inverse": { "$value": "#ffffff", "$type": "color", "$description": "深色/强调按钮反白文字" }
     },
     "border": {
-      "line": { "$value": "#e1e1dc", "$type": "color", "$description": "--line 默认分割线" },
+      "line": { "$value": "#e3ddd3", "$type": "color", "$description": "--line 默认分割线" },
+      "line-soft": { "$value": "#ebe6dc", "$type": "color", "$description": "--line-soft 浅分割线" },
       "control": { "$value": "#dbdcd7", "$type": "color", "$description": "按钮与控件边框" },
       "input": { "$value": "#d8d5ce", "$type": "color", "$description": "输入框边框" },
       "strong": { "$value": "#a09080", "$type": "color", "$description": "悬停强调边框" },
       "quote-bar": { "$value": "#c8b59e", "$type": "color", "$description": "原文引用左侧竖线" }
     },
     "brand": {
-      "fire": { "$value": "#d8492c", "$type": "color", "$description": "--fire 朱红主强调色" },
-      "fire-hover": { "$value": "#bb381f", "$type": "color", "$description": "主强调悬停" },
+      "fire": { "$value": "#c84025", "$type": "color", "$description": "--fire 朱红主强调色" },
+      "fire-hover": { "$value": "#ad341c", "$type": "color", "$description": "--fire-hover 主强调悬停" },
       "fire-soft": { "$value": "#fff1e8", "$type": "color", "$description": "选中态浅朱红底" },
       "fire-ink": { "$value": "#a3371c", "$type": "color", "$description": "选中态深朱红文字" },
       "fire-focus": { "$value": "#e57555", "$type": "color", "$description": "键盘焦点外轮廓" }

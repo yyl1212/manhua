@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   Eye,
@@ -16,6 +15,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import WorkspaceTopbar from '@/components/WorkspaceTopbar'
 import { artStyles, type ArtStyle } from '@/lib/ai/art-style'
 import { defaultImageModel, imageModels, type ImageModelConfig, type ImageModelId } from '@/lib/ai/models'
 import { applyQuickFix, modelLabel, modelSummaryText, quickFixes } from '@/lib/ai/quick-fix'
@@ -44,14 +44,18 @@ const castIssueText: Record<CastIssue, string> = {
 export default function StudioDesk({
   initialChapter,
   initialSettings,
+  initialIndex = 0,
 }: {
   initialChapter: Chapter
   initialSettings: AiSettings
+  initialIndex?: number
 }) {
   const [chapter, setChapter] = useState(initialChapter)
   const [savedSettings, setSavedSettings] = useState(initialSettings)
   const [settings, setSettings] = useState(initialSettings)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() =>
+    Math.min(Math.max(0, initialIndex), Math.max(0, initialChapter.panels.length - 1)),
+  )
   const [leftMode, setLeftMode] = useState<LeftMode>('strip')
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('gen')
   const [advOpen, setAdvOpen] = useState(false)
@@ -117,30 +121,43 @@ export default function StudioDesk({
     [chapter.panels, index],
   )
 
+  const refActors = useMemo(
+    () =>
+      (spec?.characterRefs ?? [])
+        .map((id) => settings.characters.find((c) => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    [spec?.characterRefs, settings.characters],
+  )
+
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      setIndex((i) => Math.max(0, i - 1))
+      setSelectedCandidateId('')
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      setIndex((i) => Math.min(chapter.panels.length - 1, i + 1))
+      setSelectedCandidateId('')
+    } else if (['1', '2', '3', '4'].includes(e.key)) {
+      const hit = readyCandidates[Number(e.key) - 1]
+      if (hit) setSelectedCandidateId(hit.id)
+    } else if (e.key === ' ') {
+      e.preventDefault()
+      setFlashCompare(true)
+    } else if (e.key === 'Enter' && selectedCandidate && !selectedCandidate.applied && !busy) {
+      e.preventDefault()
+      void adoptCandidate(selectedCandidate)
+    }
+  }
+
   // 键盘流：← / → 切格，1–4 切候选，Space 按住闪切对比，Enter 采纳当前候选
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const el = e.target as HTMLElement | null
-      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        setIndex((i) => Math.max(0, i - 1))
-        setSelectedCandidateId('')
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        setIndex((i) => Math.min(chapter.panels.length - 1, i + 1))
-        setSelectedCandidateId('')
-      } else if (['1', '2', '3', '4'].includes(e.key)) {
-        const hit = readyCandidates[Number(e.key) - 1]
-        if (hit) setSelectedCandidateId(hit.id)
-      } else if (e.key === ' ') {
-        e.preventDefault()
-        setFlashCompare(true)
-      } else if (e.key === 'Enter' && selectedCandidate && !selectedCandidate.applied && !dirty && !busy) {
-        e.preventDefault()
-        void adoptCandidate(selectedCandidate)
-      }
+      keyHandlerRef.current(e)
     }
     function onKeyUp(e: KeyboardEvent) {
       if (e.key === ' ') setFlashCompare(false)
@@ -151,7 +168,7 @@ export default function StudioDesk({
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
     }
-  })
+  }, [])
 
   async function saveSettings() {
     setBusy('保存设定…')
@@ -259,56 +276,45 @@ export default function StudioDesk({
   return (
     <div className={css.shell}>
       {/* ==================== TOP BAR ==================== */}
-      <header className={css.topbar}>
-        <div className={css.brandGroup}>
-          <a href="/studio" className={css.backBtn} title="返回作品列表">
-            <ArrowLeft size={16} />
-          </a>
-          <span className={css.seal}>格</span>
-          <div className={css.brandName}>
-            <strong>墨格</strong>
-            <small>INKGRID</small>
-          </div>
-          <i className={css.vLine} />
-          <span className={css.crumb}>
-            {chapter.mode === 'serial' ? `${chapter.workTitle} · 第 ${chapter.number} 话` : chapter.title}
-          </span>
-        </div>
-
-        <nav className={css.topNav} aria-label="工作区切换">
-          <a href={`/studio/episodes/${chapter.id}`}>分镜编辑</a>
-          <a aria-current="page" href={`/studio/episodes/${chapter.id}/desk`}>
-            纸桌绘稿
-          </a>
-          <a href={`/studio/works/${chapter.workId}/bible`}>设定集</a>
-          <a href={`/studio/works/${chapter.workId}/outline`}>大纲与前情</a>
-        </nav>
-
-        <div className={css.topRight}>
-          <span className={css.online}>
-            <i className={status?.online ? css.dotOk : css.dotOff} />
-            {status?.online ? '本机在线' : '未连接'}
-          </span>
-          <button
-            type="button"
-            className={css.saveBtn}
-            disabled={!dirty || Boolean(busy)}
-            onClick={() => void saveSettings()}
-          >
-            <Save size={14} />
-            {dirty ? '保存设定' : '已保存'}
-          </button>
-          {chapter.publicationId ? (
-            <a className={css.pubLink} href={`/read/${chapter.id}`} target="_blank" rel="noopener">
-              预览成品 ↗
-            </a>
-          ) : (
-            <a className={css.pubLink} href={`/studio/episodes/${chapter.id}`}>
-              上架 / 导出
-            </a>
-          )}
-        </div>
-      </header>
+      <WorkspaceTopbar
+        backHref="/studio"
+        backTitle="返回作品列表"
+        crumb={
+          chapter.mode === 'serial' ? `${chapter.workTitle} · 第 ${chapter.number} 话` : chapter.title
+        }
+        navItems={[
+          { href: `/studio/episodes/${chapter.id}`, label: '分镜编辑' },
+          { href: `/studio/episodes/${chapter.id}/desk`, label: '纸桌绘稿', active: true },
+          { href: `/studio/works/${chapter.workId}/bible`, label: '设定集' },
+          { href: `/studio/works/${chapter.workId}/outline`, label: '大纲与前情' },
+        ]}
+        right={
+          <>
+            <span className={css.online}>
+              <i className={status?.online ? css.dotOk : css.dotOff} />
+              {status?.online ? '本机在线' : '未连接'}
+            </span>
+            <button
+              type="button"
+              className={css.saveBtn}
+              disabled={!dirty || Boolean(busy)}
+              onClick={() => void saveSettings()}
+            >
+              <Save size={14} />
+              {dirty ? '保存设定' : '已保存'}
+            </button>
+            {chapter.publicationId ? (
+              <a className={css.pubLink} href={`/read/${chapter.id}`} target="_blank" rel="noopener">
+                预览成品 ↗
+              </a>
+            ) : (
+              <a className={css.pubLink} href={`/studio/episodes/${chapter.id}`}>
+                上架 / 导出
+              </a>
+            )}
+          </>
+        }
+      />
 
       {/* ==================== THREE-COLUMN WORKSPACE ==================== */}
       <div className={css.body}>
@@ -473,21 +479,26 @@ export default function StudioDesk({
                 )}
               </div>
               <div className={css.refThumbs}>
-                <div className={css.refBox}>
-                  {settings.characters[0]?.image ? (
-                    <img src={settings.characters[0].image} alt="定稿" />
+                <div className={css.refBox} title={refActors[0]?.name || '未选角'}>
+                  {refActors[0]?.image ? (
+                    <img src={refActors[0].image} alt={refActors[0].name} />
                   ) : (
-                    <span>定稿</span>
+                    <span>{refActors[0] ? refActors[0].name.slice(0, 2) : '未选角'}</span>
                   )}
                 </div>
                 <em>+</em>
-                <div className={css.refBox}>
+                <div
+                  className={css.refBox}
+                  title={reference ? '自定义参考' : refActors[1]?.name || (prevAnchorPanel ? '上一镜' : '空')}
+                >
                   {reference ? (
                     <img src={reference} alt="自定义参考" />
+                  ) : refActors[1]?.image ? (
+                    <img src={refActors[1].image} alt={refActors[1].name} />
                   ) : prevAnchorPanel?.image ? (
                     <img src={prevAnchorPanel.image} alt="上一镜" />
                   ) : (
-                    <span>空</span>
+                    <span>{refActors[1] ? refActors[1].name.slice(0, 2) : '空'}</span>
                   )}
                 </div>
               </div>
@@ -621,7 +632,7 @@ export default function StudioDesk({
                 <button
                   type="button"
                   className={css.adoptBtn}
-                  disabled={dirty || Boolean(busy)}
+                  disabled={Boolean(busy)}
                   onClick={() => void adoptCandidate(selectedCandidate)}
                 >
                   <Check size={14} />

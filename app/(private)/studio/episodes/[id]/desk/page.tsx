@@ -4,11 +4,19 @@ import { getChapter } from '@/lib/comics'
 import { getSettings } from '@/lib/ai/settings'
 import StudioDesk from '@/components/desk/StudioDesk'
 
-export default async function EpisodeDeskPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EpisodeDeskPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ panel?: string }>
+}) {
   await requireAdmin()
   const { id } = await params
+  const { panel } = await searchParams
   const chapter = await getChapter(id)
   if (!chapter) notFound()
   const settings = await getSettings(id)
-  return <StudioDesk initialChapter={chapter} initialSettings={settings} />
+  const panelIndex = panel ? Math.max(0, chapter.panels.findIndex((p) => p.id === panel)) : 0
+  return <StudioDesk initialChapter={chapter} initialSettings={settings} initialIndex={panelIndex} />
 }

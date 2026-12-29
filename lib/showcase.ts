@@ -34,6 +34,7 @@ export type PublicChapterCard = {
   publicationId: string
   updatedAt: string
   pageCount: number
+  unit: '格' | '页'
 }
 
 export async function recordPublicationVersion(
@@ -143,7 +144,7 @@ export async function setChapterVisibility(chapterIdRaw: string, rawBody: unknow
   })
 }
 
-function toCard(row: {
+export function toPublicCard(row: {
   id: string
   work_id: string
   work_title: string
@@ -154,6 +155,9 @@ function toCard(row: {
   publication: Chapter
   updated_at: Date
 }): PublicChapterCard {
+  const pages = comicPages(row.publication.panels)
+  const manga = pages.some((r) => isManga(r[0][0].frame?.layout))
+  const count = pages.length
   return {
     id: row.id,
     workId: row.work_id,
@@ -164,7 +168,8 @@ function toCard(row: {
     topics: row.topics,
     publicationId: row.publication.publicationId!,
     updatedAt: row.updated_at.toISOString(),
-    pageCount: comicPages(row.publication.panels).length,
+    pageCount: count,
+    unit: !manga && count === row.publication.panels.length ? '格' : '页',
   }
 }
 
@@ -191,7 +196,7 @@ export async function listPublicWorks(): Promise<PublicChapterCard[]> {
        ORDER BY c.updated_at DESC
        LIMIT 60`,
     )
-    return rows.map(toCard)
+    return rows.map(toPublicCard)
   } catch (err) {
     // 尚未运行 007 迁移时安全降级为空展示页，不泄露内部错误。
     const pgErr = err as { code?: string; message?: string }
@@ -223,7 +228,7 @@ export async function getPublicChapter(chapterIdRaw: string): Promise<PublicChap
        AND c.visibility IN ('public', 'unlisted')`,
     [chapterIdRaw],
   )
-  return rows[0] ? toCard(rows[0]) : null
+  return rows[0] ? toPublicCard(rows[0]) : null
 }
 
 // 为公开阅读器提供与 /read/[id] 完全一致的分页与上下话信息，复用同一 Reader 组件。
@@ -263,7 +268,7 @@ export async function getPublicReaderData(chapterIdRaw: string) {
       `SELECT id, number FROM comic_chapters
        WHERE work_id=$1 AND id<>$2 AND publication IS NOT NULL
          AND publication->>'publicationId' IS NOT NULL
-         AND visibility IN ('public','unlisted')
+         AND visibility = 'public'
        ORDER BY number ASC`,
       [row.work_id, row.id],
     )

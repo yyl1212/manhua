@@ -5,10 +5,14 @@ import { PanelsTopLeft, BookOpen, LogOut, KeyRound } from 'lucide-react'
 import Logo from './Logo'
 
 export default function SiteHeader({ admin }: { admin: string }) {
-  const studio = usePathname().startsWith('/studio')
+  const pathname = usePathname()
+  const studio = pathname.startsWith('/studio')
+  const hideHeader =
+    /^\/studio\/(episodes\/[^/]+\/(desk|refine)|works\/[^/]+\/(bible|outline))(\/|$)/.test(pathname)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
+  if (hideHeader) return null
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return

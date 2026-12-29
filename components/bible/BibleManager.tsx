@@ -3,7 +3,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import {
   Archive,
-  ArrowLeft,
   ImagePlus,
   MapPin,
   Package,
@@ -13,6 +12,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
+import WorkspaceTopbar from '@/components/WorkspaceTopbar'
 import type { AssetKind, BibleAsset, BibleCharacter, SeriesBible } from '@/lib/ai/bible'
 import css from './Bible.module.css'
 
@@ -166,24 +166,16 @@ export default function BibleManager({
 
   return (
     <div className={css.shell}>
-      <header className={css.topbar}>
-        <div className={css.brandGroup}>
-          <a href="/studio" className={css.backBtn} title="返回作品列表">
-            <ArrowLeft size={15} />
-          </a>
-          <span className={css.seal}>格</span>
-          <strong>墨格</strong>
-          <i className={css.div} />
-          <span className={css.crumb}>{workTitle}</span>
-        </div>
-        <nav className={css.topNav} aria-label="作品导航">
-          <a aria-current="page" href={`/studio/works/${bible.workId}/bible`}>
-            设定集
-          </a>
-          <a href={`/studio/works/${bible.workId}/outline`}>大纲与前情</a>
-          <a href="/showcase">公开展厅</a>
-        </nav>
-      </header>
+      <WorkspaceTopbar
+        backHref="/studio"
+        backTitle="返回作品列表"
+        crumb={workTitle}
+        navItems={[
+          { href: `/studio/works/${bible.workId}/bible`, label: '设定集', active: true },
+          { href: `/studio/works/${bible.workId}/outline`, label: '大纲与前情' },
+          { href: '/showcase', label: '公开展厅' },
+        ]}
+      />
       <main className={css.page}>
         <header className={css.head}>
           <div>

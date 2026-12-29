@@ -232,7 +232,8 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
       `
     UPDATE comic_chapters SET
       title=$3, story=$4, panels=$5, revision=revision+1, updated_at=$6,
-      publication=CASE WHEN $7 THEN publication ELSE $8::jsonb END
+      publication=CASE WHEN $7 THEN publication ELSE $8::jsonb END,
+      visibility=CASE WHEN $9 THEN 'private' ELSE visibility END
     WHERE id=$1 AND revision=$2
   `,
       [
@@ -244,6 +245,7 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
         next.updatedAt,
         action === 'save',
         action === 'publish' ? JSON.stringify(next) : null,
+        action === 'unpublish',
       ],
     )
     if (changed.rowCount && action === 'save')

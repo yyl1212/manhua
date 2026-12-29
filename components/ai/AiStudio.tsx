@@ -35,6 +35,7 @@ import ArtStylePicker from './ArtStylePicker'
 import ModelPicker from './ModelPicker'
 import QuickFixBar from './QuickFixBar'
 import { modelLabel } from '@/lib/ai/quick-fix'
+import { chunkStory } from '@/lib/ai/story-chunks'
 import WorldEditor, { type Upload } from './WorldEditor'
 import FramePlanner from './FramePlanner'
 import StoryboardReview from './StoryboardReview'
@@ -566,6 +567,26 @@ export default function AiStudio({
                     )}
                   </div>
                 )}
+                {chapter.story.length > 1500 && (
+                  <div className={css.row} role="group" aria-label="长故事分段">
+                    <small>快速分段：</small>
+                    {chunkStory(chapter.story, 1500).map((chunk) => (
+                      <button
+                        key={chunk.index}
+                        type="button"
+                        className={css.choice}
+                        aria-pressed={range?.[0] === chunk.start && range?.[1] === chunk.end}
+                        title={chunk.preview}
+                        onClick={() => {
+                          setError('')
+                          setRange([chunk.start, chunk.end])
+                        }}
+                      >
+                        第 {chunk.index + 1} 段（{chunk.start + 1}–{chunk.end}）
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p className={css.hint}>
                   {instructions[chapter.template]}
                   {chapter.template !== 'explain' &&
@@ -574,6 +595,30 @@ export default function AiStudio({
                 </p>
                 <details open={chapter.mode === 'serial' || Boolean(settings.previous)}>
                   <summary>补充前情（可选）</summary>
+                  {chapter.mode === 'serial' && chapter.number > 1 && (
+                    <div className={css.row} style={{ marginTop: 8 }}>
+                      <button
+                        type="button"
+                        className={css.light}
+                        onClick={() =>
+                          void run('生成前情', async () => {
+                            const data = await api<{ recap: string; basedOnChapters: number[] }>(
+                              `/api/chapters/${chapter.id}/recap`,
+                            )
+                            if (!data.recap) {
+                              setNote('暂无上一话内容可汇总。')
+                              return
+                            }
+                            setSettings({ ...settings, previous: data.recap })
+                            setNote(`已汇总第 ${data.basedOnChapters.join('、')} 话前情摘要。`)
+                          })
+                        }
+                      >
+                        自动生成前情
+                      </button>
+                      <small>自动提取前几话的角色、场景、道具状态与尾句。</small>
+                    </div>
+                  )}
                   <textarea
                     rows={2}
                     maxLength={2000}

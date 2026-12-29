@@ -68,9 +68,14 @@ export async function migrated(db: Pick<PoolClient, 'query'> = pool()) {
 export async function migrate() {
   await localStorage()
   const parts = await Promise.all(
-    ['001-local-ai', '002-ai-queue', '003-ai-applications', '004-ai-runs', '005-cast-check'].map((name) =>
-      readFile(resolve('migrations', name + '.sql'), 'utf8'),
-    ),
+    [
+      '001-local-ai',
+      '002-ai-queue',
+      '003-ai-applications',
+      '004-ai-runs',
+      '005-cast-check',
+      '006-series-bible',
+    ].map((name) => readFile(resolve('migrations', name + '.sql'), 'utf8')),
   )
   await transaction(async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(63108483)')

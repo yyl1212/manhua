@@ -34,7 +34,7 @@ export function GET(request: Request, { params }: Context) {
         publication_id: string | null
       }>(
         `SELECT c.id, c.work_id, w.title AS work_title, c.title, c.number, w.mode,
-                c.template, c.topics, c.story, c.panels, c.revision, c.updated_at, c.publication_id
+                c.template, w.topics, c.story, c.panels, c.revision, c.updated_at, c.publication->>'publicationId' AS publication_id
          FROM comic_chapters c
          JOIN comic_works w ON c.work_id = w.id
          WHERE c.work_id = $1 AND c.number < $2

@@ -1,0 +1,118 @@
+.shell {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+}
+.header {
+  height: 68px;
+  background: #fbf9f5;
+  border-bottom: 1px solid #e3ddd3;
+}
+.headerInner {
+  width: min(1140px, 92%);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+.tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7c7569;
+  padding-left: 14px;
+  border-left: 1px solid #d5cec2;
+  letter-spacing: 0.08em;
+}
+.loginLink {
+  font-size: 13px;
+  font-weight: 600;
+  color: #354456;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #d8d5ce;
+  background: #fffcf7;
+}
+.loginLink:hover {
+  border-color: #a09080;
+}
+.main {
+  width: min(1140px, 92%);
+  margin: 0 auto;
+  padding: 48px 0 96px;
+}
+.hero h1 {
+  margin: 0;
+  font-family: 'Songti SC', 'STSong', serif;
+  font-size: clamp(28px, 4vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.hero p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.empty {
+  margin-top: 36px;
+  padding: 64px 24px;
+  text-align: center;
+  border-radius: 16px;
+  border: 1px dashed #d5cec2;
+  background: #fbf9f5;
+  display: grid;
+  gap: 8px;
+}
+.empty strong {
+  font-size: 17px;
+}
+.empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grid {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+}
+.cover {
+  aspect-ratio: 4 / 3;
+  background: #efeae1;
+  display: grid;
+  place-items: center;
+  color: #7c7569;
+  font-family: 'Songti SC', 'STSong', serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+.body {
+  padding: 16px;
+  display: grid;
+  gap: 6px;
+}
+.body small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.body h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.body time {
+  color: #8f8779;
+  font-size: 12px;
+}

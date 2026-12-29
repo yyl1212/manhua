@@ -1,0 +1,226 @@
+import { randomUUID } from 'node:crypto'
+import type { PoolClient } from 'pg'
+import { pool } from './db'
+import { transaction } from './ai/db'
+import { AiFailure } from './ai/types'
+import { check, object, uuid } from './ai/validate'
+import type { Chapter } from './types'
+
+export const visibilities = ['private', 'unlisted', 'public'] as const
+export type Visibility = (typeof visibilities)[number]
+
+export function isVisibility(value: unknown): value is Visibility {
+  return typeof value === 'string' && visibilities.includes(value as Visibility)
+}
+
+export type PublicationVersion = {
+  id: string
+  chapterId: string
+  publicationId: string
+  versionNumber: number
+  title: string
+  createdAt: string
+}
+
+export type PublicChapterCard = {
+  id: string
+  workId: string
+  workTitle: string
+  title: string
+  number: number
+  mode: Chapter['mode']
+  topics: string[]
+  publicationId: string
+  updatedAt: string
+  pageCount: number
+}
+
+export async function recordPublicationVersion(
+  db: Pick<PoolClient, 'query'>,
+  chapterId: string,
+  publicationId: string,
+  title: string,
+): Promise<PublicationVersion> {
+  const {
+    rows: [next],
+  } = await db.query<{ n: number }>(
+    'SELECT COALESCE(MAX(version_number), 0)::int + 1 AS n FROM publication_versions WHERE chapter_id=$1',
+    [chapterId],
+  )
+  const id = randomUUID()
+  const { rows } = await db.query<{
+    id: string
+    chapter_id: string
+    publication_id: string
+    version_number: number
+    title: string
+    created_at: Date
+  }>(
+    `INSERT INTO publication_versions(id, chapter_id, publication_id, version_number, title)
+     VALUES ($1,$2,$3,$4,$5)
+     RETURNING id, chapter_id, publication_id, version_number, title, created_at`,
+    [id, chapterId, publicationId, next.n, title],
+  )
+  const r = rows[0]
+  return {
+    id: r.id,
+    chapterId: r.chapter_id,
+    publicationId: r.publication_id,
+    versionNumber: r.version_number,
+    title: r.title,
+    createdAt: r.created_at.toISOString(),
+  }
+}
+
+export async function getChapterVisibilityState(chapterIdRaw: string) {
+  const chapterId = uuid(chapterIdRaw)
+  return transaction(async (db) => {
+    const { rows } = await db.query<{
+      id: string
+      visibility: Visibility
+      publication_id: string | null
+    }>(
+      `SELECT id, visibility, publication->>'publicationId' AS publication_id
+       FROM comic_chapters WHERE id=$1`,
+      [chapterId],
+    )
+    if (!rows[0]) throw new AiFailure('NOT_FOUND', '章节不存在', 404)
+    const versions = await db.query<{
+      id: string
+      chapter_id: string
+      publication_id: string
+      version_number: number
+      title: string
+      created_at: Date
+    }>(
+      `SELECT id, chapter_id, publication_id, version_number, title, created_at
+       FROM publication_versions WHERE chapter_id=$1 ORDER BY version_number DESC LIMIT 20`,
+      [chapterId],
+    )
+    return {
+      chapterId: rows[0].id,
+      visibility: rows[0].visibility,
+      published: Boolean(rows[0].publication_id),
+      versions: versions.rows.map((r) => ({
+        id: r.id,
+        chapterId: r.chapter_id,
+        publicationId: r.publication_id,
+        versionNumber: r.version_number,
+        title: r.title,
+        createdAt: r.created_at.toISOString(),
+      })),
+    }
+  })
+}
+
+export async function setChapterVisibility(chapterIdRaw: string, rawBody: unknown) {
+  const chapterId = uuid(chapterIdRaw)
+  const data = object(rawBody)
+  const visibility = data.visibility
+  check(isVisibility(visibility), '请选择有效的可见性（私密、凭链接或公开）')
+
+  return transaction(async (db) => {
+    const { rows } = await db.query<{
+      id: string
+      title: string
+      publication_id: string | null
+    }>(
+      `SELECT id, title, publication->>'publicationId' AS publication_id
+       FROM comic_chapters WHERE id=$1 FOR UPDATE`,
+      [chapterId],
+    )
+    if (!rows[0]) throw new AiFailure('NOT_FOUND', '章节不存在', 404)
+    if (visibility !== 'private' && !rows[0].publication_id) {
+      throw new AiFailure('UNPUBLISHED', '请先上架该话到书架，再设为凭链接或公开', 409)
+    }
+    await db.query('UPDATE comic_chapters SET visibility=$2 WHERE id=$1', [chapterId, visibility])
+    return {
+      chapterId,
+      visibility,
+      published: Boolean(rows[0].publication_id),
+    }
+  })
+}
+
+function toCard(row: {
+  id: string
+  work_id: string
+  work_title: string
+  title: string
+  number: number
+  mode: Chapter['mode']
+  topics: string[]
+  publication: Chapter
+  updated_at: Date
+}): PublicChapterCard {
+  return {
+    id: row.id,
+    workId: row.work_id,
+    workTitle: row.work_title,
+    title: row.title,
+    number: row.number,
+    mode: row.mode,
+    topics: row.topics,
+    publicationId: row.publication.publicationId!,
+    updatedAt: row.updated_at.toISOString(),
+    pageCount: row.publication.panels.length,
+  }
+}
+
+export async function listPublicWorks(): Promise<PublicChapterCard[]> {
+  try {
+    const { rows } = await pool().query<{
+      id: string
+      work_id: string
+      work_title: string
+      title: string
+      number: number
+      mode: Chapter['mode']
+      topics: string[]
+      publication: Chapter
+      updated_at: Date
+    }>(
+      `SELECT c.id, c.work_id, w.title AS work_title, c.title, c.number, w.mode,
+              w.topics, c.publication, c.updated_at
+       FROM comic_chapters c
+       JOIN comic_works w ON c.work_id = w.id
+       WHERE c.publication IS NOT NULL
+         AND c.publication->>'publicationId' IS NOT NULL
+         AND c.visibility = 'public'
+       ORDER BY c.updated_at DESC
+       LIMIT 60`,
+    )
+    return rows.map(toCard)
+  } catch (err) {
+    // 尚未运行 007 迁移时安全降级为空展示页，不泄露内部错误。
+    const pgErr = err as { code?: string; message?: string }
+    if (pgErr?.code === '42703' && pgErr?.message?.includes('visibility')) return []
+    throw err
+  }
+}
+
+export async function getPublicChapter(chapterIdRaw: string): Promise<PublicChapterCard | null> {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(chapterIdRaw)) return null
+  const { rows } = await pool().query<{
+    id: string
+    work_id: string
+    work_title: string
+    title: string
+    number: number
+    mode: Chapter['mode']
+    topics: string[]
+    publication: Chapter
+    updated_at: Date
+  }>(
+    `SELECT c.id, c.work_id, w.title AS work_title, c.title, c.number, w.mode,
+            w.topics, c.publication, c.updated_at
+     FROM comic_chapters c
+     JOIN comic_works w ON c.work_id = w.id
+     WHERE c.id = $1
+       AND c.publication IS NOT NULL
+       AND c.publication->>'publicationId' IS NOT NULL
+       AND c.visibility IN ('public', 'unlisted')`,
+    [chapterIdRaw],
+  )
+  return rows[0] ? toCard(rows[0]) : null
+}

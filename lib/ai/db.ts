@@ -75,6 +75,7 @@ export async function migrate() {
       '004-ai-runs',
       '005-cast-check',
       '006-series-bible',
+      '007-showcase',
     ].map((name) => readFile(resolve('migrations', name + '.sql'), 'utf8')),
   )
   await transaction(async (db) => {

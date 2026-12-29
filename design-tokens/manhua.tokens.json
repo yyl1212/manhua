@@ -1,6 +1,6 @@
 {
   "$metadata": {
-    "name": "画间 Manhua Studio — 纸本水墨 Design Tokens",
+    "name": "墨格 InkGrid — 纸本水墨 Design Tokens",
     "version": "0.1.0",
     "source": "app/global.css, app/(private)/studio.css, components/ai/Studio.module.css"
   },

@@ -143,6 +143,36 @@
   font-size: 13px;
   font-weight: 700;
 }
+.secCta {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: 1px solid #d5cec2;
+  background: #fffcf7;
+  color: #172536;
+  font-size: 13px;
+  font-weight: 700;
+}
+.epChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.epChips a {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f5f1ea;
+  color: #354456;
+  font-size: 11px;
+  font-weight: 600;
+}
+.epChips a:hover {
+  background: #fff1e8;
+  color: #a3371c;
+}
 .empty {
   margin-top: 32px;
   padding: 64px 24px;

@@ -56,7 +56,7 @@ export function jobRequest(raw: unknown): JobRequest {
     ...(kind === 'storyboard'
       ? ['count', 'range', 'frames', 'lead', 'discover']
       : ['target', 'reference', 'instruction']),
-    ...(kind === 'panel' ? ['stable'] : kind === 'character' ? ['view'] : []),
+    ...(kind === 'panel' ? ['stable', 'variant'] : kind === 'character' ? ['view'] : []),
   ]
   check(
     Object.keys(data).every((key) => allowed.includes(key)),
@@ -110,6 +110,13 @@ export function jobRequest(raw: unknown): JobRequest {
     check(typeof data.stable === 'boolean', '请选择是否沿用角色种子')
     req.stable = data.stable
   }
+  if (data.variant !== undefined) {
+    check(
+      kind === 'panel' && Number.isInteger(data.variant) && Number(data.variant) >= 1 && Number(data.variant) <= 4,
+      '候选序号应为 1 到 4',
+    )
+    req.variant = Number(data.variant)
+  }
   return {
     ...req,
     identity: true,
@@ -149,7 +156,8 @@ export async function enqueue(raw: unknown, status: () => Promise<AiStatus>) {
 // 调用者须先锁章。自动批次不可复用作者手动提交且尚未确认的候选任务。
 export async function queueJob(db: PoolClient, ch: Chapter, req: JobRequest, exclusive = false) {
   const input = await snapshot(db, ch, req)
-  const args = [ch.id, req.kind, req.target ?? '', input.visual]
+  const queueDigest = req.variant ? digest([input.visual, req.variant]) : input.visual
+  const args = [ch.id, req.kind, req.target ?? '', queueDigest]
   const active = await db.query(
     `SELECT id FROM ai_jobs WHERE chapter_id=$1 AND kind=$2 AND target=$3 AND digest=$4 AND status IN ('queued','running') FOR UPDATE`,
     args,

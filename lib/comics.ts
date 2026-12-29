@@ -7,6 +7,7 @@ import { comicSchema } from './comic-schema'
 import { randomUUID } from 'node:crypto'
 import sample from '../docs/借一颗星.分镜.json'
 import { preparePublication, discardPublication } from './publication'
+import { recordPublicationVersion } from './showcase'
 import { pool } from './db'
 import { imageExists } from './images'
 import { splitStory } from './split'
@@ -227,6 +228,7 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
     next.publicationId = null
   }
   // 草稿与书架快照共用一个修订条件。等待图片校验期间发生的修改也会导致冲突。
+  const prunedPublications: string[] = []
   const result = await transaction(async (db) => {
     const changed = await db.query(
       `
@@ -248,15 +250,30 @@ async function changeChapter(id: string, input: unknown, action: 'save' | 'publi
         action === 'unpublish',
       ],
     )
-    if (changed.rowCount && action === 'save')
+    if (changed.rowCount && action === 'save') {
       await manualSave(db, current, next.panels, data.resplit === true)
+    } else if (changed.rowCount && action === 'publish' && next.publicationId) {
+      await recordPublicationVersion(db, id, next.publicationId, next.title, next)
+      const old = await db.query<{ id: string; publication_id: string }>(
+        `SELECT id, publication_id FROM publication_versions
+         WHERE chapter_id=$1
+         ORDER BY version_number DESC OFFSET 10`,
+        [id],
+      )
+      if (old.rows.length) {
+        await db.query('DELETE FROM publication_versions WHERE id = ANY($1::uuid[])', [
+          old.rows.map((r) => r.id),
+        ])
+        for (const r of old.rows) prunedPublications.push(r.publication_id)
+      }
+    }
     return changed
   })
   if (!result.rowCount) {
     if (action === 'publish' && next.publicationId) await discardPublication(next.publicationId)
     conflict()
   }
-  if (action !== 'save' && current.publicationId) await discardPublication(current.publicationId)
+  for (const pubId of prunedPublications) await discardPublication(pubId)
   return next
 }
 

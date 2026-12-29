@@ -355,7 +355,7 @@ export async function snapshot(
   }
   const visual = digest({ recipe, instance, targetState, image, stable, ...(mode ? { artStyle: mode } : {}) })
   const seed =
-    stable && lead
+    stable && lead && !(req.variant && req.variant > 1)
       ? characterSeed(lead, s.style, lead.image ? fingerprints[0] : undefined, mode)
       : randomInt(0x100000000)
   return {

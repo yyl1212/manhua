@@ -14,6 +14,8 @@ export function isVisibility(value: unknown): value is Visibility {
   return typeof value === 'string' && visibilities.includes(value as Visibility)
 }
 
+import { readPage } from './publication'
+
 export type PublicationVersion = {
   id: string
   chapterId: string
@@ -21,6 +23,18 @@ export type PublicationVersion = {
   versionNumber: number
   title: string
   createdAt: string
+  hasSnapshot?: boolean
+}
+
+export type PublicWorkGroup = {
+  workId: string
+  workTitle: string
+  mode: Chapter['mode']
+  topics: string[]
+  latestChapter: PublicChapterCard
+  firstChapter: PublicChapterCard
+  episodeCount: number
+  chapters: PublicChapterCard[]
 }
 
 export type PublicChapterCard = {
@@ -42,6 +56,7 @@ export async function recordPublicationVersion(
   chapterId: string,
   publicationId: string,
   title: string,
+  snapshot?: Chapter,
 ): Promise<PublicationVersion> {
   const {
     rows: [next],
@@ -57,11 +72,12 @@ export async function recordPublicationVersion(
     version_number: number
     title: string
     created_at: Date
+    has_snapshot: boolean
   }>(
-    `INSERT INTO publication_versions(id, chapter_id, publication_id, version_number, title)
-     VALUES ($1,$2,$3,$4,$5)
-     RETURNING id, chapter_id, publication_id, version_number, title, created_at`,
-    [id, chapterId, publicationId, next.n, title],
+    `INSERT INTO publication_versions(id, chapter_id, publication_id, version_number, title, snapshot)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+     RETURNING id, chapter_id, publication_id, version_number, title, created_at, (snapshot IS NOT NULL) AS has_snapshot`,
+    [id, chapterId, publicationId, next.n, title, snapshot ? JSON.stringify(snapshot) : null],
   )
   const r = rows[0]
   return {
@@ -71,6 +87,7 @@ export async function recordPublicationVersion(
     versionNumber: r.version_number,
     title: r.title,
     createdAt: r.created_at.toISOString(),
+    hasSnapshot: r.has_snapshot,
   }
 }
 
@@ -94,14 +111,16 @@ export async function getChapterVisibilityState(chapterIdRaw: string) {
       version_number: number
       title: string
       created_at: Date
+      has_snapshot: boolean
     }>(
-      `SELECT id, chapter_id, publication_id, version_number, title, created_at
+      `SELECT id, chapter_id, publication_id, version_number, title, created_at, (snapshot IS NOT NULL) AS has_snapshot
        FROM publication_versions WHERE chapter_id=$1 ORDER BY version_number DESC LIMIT 20`,
       [chapterId],
     )
     return {
       chapterId: rows[0].id,
       visibility: rows[0].visibility,
+      currentPublicationId: rows[0].publication_id,
       published: Boolean(rows[0].publication_id),
       versions: versions.rows.map((r) => ({
         id: r.id,
@@ -110,9 +129,78 @@ export async function getChapterVisibilityState(chapterIdRaw: string) {
         versionNumber: r.version_number,
         title: r.title,
         createdAt: r.created_at.toISOString(),
+        hasSnapshot: r.has_snapshot,
       })),
     }
   })
+}
+
+export async function rollbackPublicationVersion(chapterIdRaw: string, versionIdRaw: string) {
+  const chapterId = uuid(chapterIdRaw)
+  const versionId = uuid(versionIdRaw)
+  return transaction(async (db) => {
+    const { rows: chRows } = await db.query<{ id: string }>(
+      'SELECT id FROM comic_chapters WHERE id=$1 FOR UPDATE',
+      [chapterId],
+    )
+    if (!chRows[0]) throw new AiFailure('NOT_FOUND', '章节不存在', 404)
+    const { rows: verRows } = await db.query<{
+      id: string
+      publication_id: string
+      snapshot: Chapter | null
+      version_number: number
+    }>(
+      `SELECT id, publication_id, snapshot, version_number
+       FROM publication_versions WHERE id=$1 AND chapter_id=$2`,
+      [versionId, chapterId],
+    )
+    const target = verRows[0]
+    if (!target) throw new AiFailure('NOT_FOUND', '历史版本不存在', 404)
+    if (!target.snapshot) throw new AiFailure('NO_SNAPSHOT', '该历史版本未保留完整快照，无法回滚', 409)
+    try {
+      await readPage(target.publication_id, 0)
+    } catch {
+      throw new AiFailure('SNAPSHOT_MISSING', '该版本的成品图片已被清理，无法回滚', 409)
+    }
+    const updatedAt = new Date().toISOString()
+    await db.query(
+      `UPDATE comic_chapters
+       SET publication=$2::jsonb, revision=revision+1, updated_at=$3
+       WHERE id=$1`,
+      [chapterId, JSON.stringify(target.snapshot), updatedAt],
+    )
+    return {
+      chapterId,
+      publicationId: target.publication_id,
+      versionNumber: target.version_number,
+    }
+  })
+}
+
+export function groupPublicWorks(cards: PublicChapterCard[]): PublicWorkGroup[] {
+  const map = new Map<string, PublicChapterCard[]>()
+  for (const card of cards) {
+    const key = card.mode === 'serial' ? `serial:${card.workId}` : `single:${card.id}`
+    const list = map.get(key)
+    if (list) list.push(card)
+    else map.set(key, [card])
+  }
+  return Array.from(map.values())
+    .map((group) => {
+      const sorted = [...group].sort((a, b) => a.number - b.number)
+      const latest = [...group].sort((a, b) => b.number - a.number)[0]
+      return {
+        workId: latest.workId,
+        workTitle: latest.mode === 'serial' ? latest.workTitle : latest.title,
+        mode: latest.mode,
+        topics: latest.topics,
+        latestChapter: latest,
+        firstChapter: sorted[0],
+        episodeCount: sorted.length,
+        chapters: sorted,
+      }
+    })
+    .sort((a, b) => b.latestChapter.updatedAt.localeCompare(a.latestChapter.updatedAt))
 }
 
 export async function setChapterVisibility(chapterIdRaw: string, rawBody: unknown) {

@@ -7,7 +7,7 @@ import {
   type ImageModelId,
 } from '@/lib/ai/models'
 import { modelSummaryText } from '@/lib/ai/quick-fix'
-import type { AiSettings } from '@/lib/ai/types'
+import type { AiSettings, AiStatus } from '@/lib/ai/types'
 import css from './Studio.module.css'
 
 type Props = {
@@ -15,9 +15,10 @@ type Props = {
   change: (settings: AiSettings) => void
   changed: boolean
   hasResults: boolean
+  modelsStatus?: AiStatus['models']
 }
 
-export default function ModelPicker({ settings, change, changed, hasResults }: Props) {
+export default function ModelPicker({ settings, change, changed, hasResults, modelsStatus }: Props) {
   const [open, setOpen] = useState(false)
   const hintId = useId()
   const config = settings.imageModel
@@ -63,10 +64,12 @@ export default function ModelPicker({ settings, change, changed, hasResults }: P
                 type="button"
                 role="radio"
                 aria-checked={active}
+                title={modelsStatus?.[id] ?? item.label}
                 className={active ? css.segActive : css.segBtn}
                 onClick={() => setModel(id)}
               >
                 {item.short}
+                {modelsStatus?.[id] ? ' !' : ''}
               </button>
             )
           })}
@@ -89,6 +92,11 @@ export default function ModelPicker({ settings, change, changed, hasResults }: P
         <span className={css.modelSummary}>{modelSummaryText(config)}</span>
         {!entry.commercialOk && <span className={css.licenseTag}>非商业许可</span>}
       </div>
+      {modelsStatus?.[modelId] && (
+        <div className={css.artNote}>
+          <small>{modelsStatus[modelId]}</small>
+        </div>
+      )}
       {open && (
         <div className={css.advDrawer}>
           <label>

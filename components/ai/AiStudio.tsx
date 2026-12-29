@@ -510,6 +510,7 @@ export default function AiStudio({
                   change={setSettings}
                   changed={modelChanged}
                   hasResults={hasArt || jobs.some((j) => !j.applied && (j.resultId || isActive(j)))}
+                  modelsStatus={status?.models}
                 />
               </>
             )}

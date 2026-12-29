@@ -259,14 +259,27 @@ export async function runWorker(
     if (!locked) throw new AiFailure('WORKER_BUSY', '已有工作进程正在运行', 409)
     await recoverQueue(db, options.recover === true)
     await cleanOrphans(db).catch(() => console.warn('本机 AI 的过期临时文件待清理'))
+    const hasModelsCol = (
+      await db.query(
+        `SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('ai_worker')
+         AND attname='available_models' AND NOT attisdropped) AS ok`,
+      )
+    ).rows[0].ok
     let checked = 0
     while (!shutdown.aborted) {
       if (Date.now() - checked >= 10_000) {
         const info = await providers.inspectProviders()
-        await db.query(`UPDATE ai_worker SET ${heartbeat}, storyboard=$1, image=$2 WHERE singleton`, [
-          info.storyboard,
-          info.image,
-        ])
+        if (hasModelsCol) {
+          await db.query(
+            `UPDATE ai_worker SET ${heartbeat}, storyboard=$1, image=$2, available_models=$3::jsonb WHERE singleton`,
+            [info.storyboard, info.image, info.models ? JSON.stringify(info.models) : null],
+          )
+        } else {
+          await db.query(`UPDATE ai_worker SET ${heartbeat}, storyboard=$1, image=$2 WHERE singleton`, [
+            info.storyboard,
+            info.image,
+          ])
+        }
         checked = Date.now()
       }
       if (shutdown.aborted) break

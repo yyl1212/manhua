@@ -6,11 +6,19 @@ export const recoveryMessage = '派发已暂停。请确认本机推理已停止
 
 // 只读心跳，不在浏览器请求中探测模型。调用方已校验开关、迁移和本机环境。
 export async function workerStatus(): Promise<AiStatus> {
+  const hasModelsCol = (
+    await pool().query<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('ai_worker')
+       AND attname='available_models' AND NOT attisdropped) AS ok`,
+    )
+  ).rows[0]?.ok
   const {
     rows: [worker],
   } = await pool().query(`
     SELECT heartbeat_at > clock_timestamp() - interval '30 seconds' AS online,
-           paused, storyboard, image, cast_heartbeat_at = heartbeat_at AS current
+           paused, storyboard, image, cast_heartbeat_at = heartbeat_at AS current${
+             hasModelsCol ? ', available_models AS models' : ''
+           }
     FROM ai_worker WHERE singleton
   `)
   if (worker?.online && !worker.current && !worker.paused) {
@@ -21,7 +29,13 @@ export async function workerStatus(): Promise<AiStatus> {
     const reason = worker?.paused ? recoveryMessage : '请启动本机 AI 工作进程'
     return { enabled: true, online: false, storyboard: reason, image: reason }
   }
-  return { enabled: true, online: true, storyboard: worker.storyboard, image: worker.image }
+  return {
+    enabled: true,
+    online: true,
+    storyboard: worker.storyboard,
+    image: worker.image,
+    ...(worker.models ? { models: worker.models } : {}),
+  }
 }
 
 export async function cancelJob(

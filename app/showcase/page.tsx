@@ -1,4 +1,4 @@
-import { listPublicWorks } from '@/lib/showcase'
+import { groupPublicWorks, listPublicWorks } from '@/lib/showcase'
 import Logo from '@/components/Logo'
 import css from './Showcase.module.css'
 
@@ -12,14 +12,15 @@ export default async function ShowcasePage({
   const { mode, topic } = await searchParams
   const all = await listPublicWorks()
   const topics = [...new Set(all.flatMap((w) => w.topics))].slice(0, 6)
-  const works = all.filter((w) => {
+  const filtered = all.filter((w) => {
     if (mode === 'single' && w.mode !== 'single') return false
     if (mode === 'serial' && w.mode !== 'serial') return false
     if (topic && !w.topics.includes(topic)) return false
     return true
   })
-  const featured = works[0] ?? null
-  const rest = works.slice(1)
+  const groups = groupPublicWorks(filtered)
+  const featured = groups[0] ?? null
+  const rest = groups.slice(1)
 
   return (
     <div className={css.shell}>
@@ -61,7 +62,7 @@ export default async function ShowcasePage({
           </nav>
         </section>
 
-        {works.length === 0 ? (
+        {groups.length === 0 ? (
           <div className={css.empty}>
             <strong>当前还没有公开作品</strong>
             <p>在本地工作台完成上架并将可见性设为「公开」后，作品才会出现在这里。</p>
@@ -70,33 +71,37 @@ export default async function ShowcasePage({
           <>
             {featured && (
               <article className={css.featured}>
-                <a href={`/showcase/${featured.id}`} className={css.featCover}>
+                <a href={`/showcase/${featured.firstChapter.id}`} className={css.featCover}>
                   <img
-                    src={`/api/showcase/media/${featured.id}?page=1`}
-                    alt={featured.title}
+                    src={`/api/showcase/media/${featured.latestChapter.id}?page=1`}
+                    alt={featured.workTitle}
                   />
                   <em>精选{featured.mode === 'serial' ? '连载' : '单篇'}</em>
                 </a>
                 <div className={css.featBody}>
                   <small>
-                    {featured.mode === 'serial' ? `第 ${featured.number} 话` : '单篇'} ·{' '}
-                    {featured.topics.join(' / ') || '漫画'} · {featured.pageCount} {featured.unit}
-                  </small>
-                  <h2>
                     {featured.mode === 'serial'
-                      ? `${featured.workTitle} · ${featured.title}`
-                      : featured.title}
-                  </h2>
+                      ? `连载 · 已公开 ${featured.episodeCount} 话 · 更新至第 ${featured.latestChapter.number} 话`
+                      : `单篇 · ${featured.latestChapter.pageCount} ${featured.latestChapter.unit}`}
+                    {' · '}
+                    {featured.topics.join(' / ') || '漫画'}
+                  </small>
+                  <h2>{featured.workTitle}</h2>
                   <time>
                     更新于{' '}
-                    {new Date(featured.updatedAt).toLocaleDateString('zh-CN', {
+                    {new Date(featured.latestChapter.updatedAt).toLocaleDateString('zh-CN', {
                       timeZone: 'Asia/Shanghai',
                     })}
                   </time>
                   <div className={css.featActions}>
-                    <a href={`/showcase/${featured.id}`} className={css.readCta}>
-                      开始阅读 →
+                    <a href={`/showcase/${featured.firstChapter.id}`} className={css.readCta}>
+                      {featured.mode === 'serial' ? '从头阅读 →' : '开始阅读 →'}
                     </a>
+                    {featured.mode === 'serial' && featured.episodeCount > 1 && (
+                      <a href={`/showcase/${featured.latestChapter.id}`} className={css.secCta}>
+                        读最新第 {featured.latestChapter.number} 话
+                      </a>
+                    )}
                   </div>
                 </div>
               </article>
@@ -104,24 +109,42 @@ export default async function ShowcasePage({
 
             {rest.length > 0 && (
               <div className={css.grid}>
-                {rest.map((work) => (
-                  <a key={work.id} href={`/showcase/${work.id}`} className={css.card}>
-                    <div className={css.cover}>
-                      <img src={`/api/showcase/media/${work.id}?page=1`} alt={work.title} />
-                      <span>{work.mode === 'serial' ? `第 ${work.number} 话` : '单篇'}</span>
-                    </div>
+                {rest.map((g) => (
+                  <article key={`${g.mode}-${g.firstChapter.id}`} className={css.card}>
+                    <a href={`/showcase/${g.firstChapter.id}`} className={css.cover}>
+                      <img src={`/api/showcase/media/${g.latestChapter.id}?page=1`} alt={g.workTitle} />
+                      <span>
+                        {g.mode === 'serial'
+                          ? `连载 · ${g.episodeCount} 话`
+                          : `单篇 · ${g.latestChapter.pageCount} ${g.latestChapter.unit}`}
+                      </span>
+                    </a>
                     <div className={css.body}>
                       <small>
-                        {work.topics.join(' / ') || '漫画'} · {work.pageCount} {work.unit}
+                        {g.topics.join(' / ') || '漫画'}
+                        {g.mode === 'serial'
+                          ? ` · 更新至第 ${g.latestChapter.number} 话`
+                          : ` · ${g.latestChapter.pageCount} ${g.latestChapter.unit}`}
                       </small>
-                      <h2>{work.mode === 'serial' ? `${work.workTitle} · ${work.title}` : work.title}</h2>
+                      <h2>
+                        <a href={`/showcase/${g.firstChapter.id}`}>{g.workTitle}</a>
+                      </h2>
                       <time>
-                        {new Date(work.updatedAt).toLocaleDateString('zh-CN', {
+                        {new Date(g.latestChapter.updatedAt).toLocaleDateString('zh-CN', {
                           timeZone: 'Asia/Shanghai',
                         })}
                       </time>
+                      {g.mode === 'serial' && (
+                        <div className={css.epChips}>
+                          {g.chapters.slice(-3).map((ep) => (
+                            <a key={ep.id} href={`/showcase/${ep.id}`}>
+                              第 {ep.number} 话
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </a>
+                  </article>
                 ))}
               </div>
             )}

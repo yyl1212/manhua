@@ -9,11 +9,14 @@ import {
   getChapterVisibilityState,
   getPublicChapter,
   getPublicReaderData,
+  groupPublicWorks,
   listPublicWorks,
   recordPublicationVersion,
+  rollbackPublicationVersion,
   setChapterVisibility,
   toPublicCard,
 } from '../lib/showcase'
+import { preparePublication, discardPublication } from '../lib/publication'
 
 test(
   '公开展示平台可见性默认私密，未上架禁止公开，公开/凭链接/私密隔离准确',
@@ -182,5 +185,76 @@ test(
       updated_at: new Date(),
     })
     assert.equal(mangaCard.unit, '页')
+
+    // groupPublicWorks 将连载的多话聚合为一张作品卡片，单篇各自独立
+    const groups = groupPublicWorks([
+      toPublicCard({
+        id: serial1.id,
+        work_id: serial1.workId,
+        work_title: serial1.workTitle,
+        title: serial1.title,
+        number: 1,
+        mode: 'serial',
+        topics: ['故事'],
+        publication: { ...serial1, publicationId: randomUUID() },
+        updated_at: new Date('2026-12-28T00:00:00Z'),
+      }),
+      toPublicCard({
+        id: serial3.id,
+        work_id: serial1.workId,
+        work_title: serial1.workTitle,
+        title: serial3.title,
+        number: 3,
+        mode: 'serial',
+        topics: ['故事'],
+        publication: { ...serial3, publicationId: randomUUID() },
+        updated_at: new Date('2026-12-29T00:00:00Z'),
+      }),
+      normalCard,
+    ])
+    assert.equal(groups.length, 2)
+    const serialGroup = groups.find((g) => g.mode === 'serial')!
+    assert.equal(serialGroup.episodeCount, 2)
+    assert.equal(serialGroup.firstChapter.id, serial1.id)
+    assert.equal(serialGroup.latestChapter.id, serial3.id)
+
+    // publishChapter 自动写入 snapshot，rollbackPublicationVersion 可回滚且不丢失旧快照
+    const snapId1 = randomUUID()
+    const snapId2 = randomUUID()
+    await preparePublication(snapId1, [{ id: 'p1', description: '初版', dialogue: '', image: '/api/images/star-1' }])
+    await preparePublication(snapId2, [{ id: 'p1', description: '二版', dialogue: '', image: '/api/images/star-2' }])
+    t.after(async () => {
+      await discardPublication(snapId1)
+      await discardPublication(snapId2)
+    })
+    const rbWork = await createWork({
+      title: '回滚测试',
+      mode: 'single',
+      template: 'daily',
+      topics: [],
+      story: '测试版本回滚。',
+    })
+    const snap1: typeof rbWork = {
+      ...rbWork,
+      publicationId: snapId1,
+      panels: [{ id: 'p1', description: '初版', dialogue: '', image: '/api/images/star-1' }],
+    }
+    const snap2: typeof rbWork = {
+      ...rbWork,
+      publicationId: snapId2,
+      panels: [{ id: 'p1', description: '二版', dialogue: '', image: '/api/images/star-2' }],
+    }
+    const rv1 = await recordPublicationVersion(db, rbWork.id, snapId1, '初版', snap1)
+    await recordPublicationVersion(db, rbWork.id, snapId2, '二版', snap2)
+    await db.query('UPDATE comic_chapters SET publication=$2::jsonb WHERE id=$1', [
+      rbWork.id,
+      JSON.stringify(snap2),
+    ])
+    const rolled = await rollbackPublicationVersion(rbWork.id, rv1.id)
+    assert.equal(rolled.publicationId, snapId1)
+    assert.equal(rolled.versionNumber, 1)
+    const afterRollback = await getChapterVisibilityState(rbWork.id)
+    assert.equal(afterRollback.currentPublicationId, snapId1)
+    assert.equal(afterRollback.versions.length, 2)
   },
 )

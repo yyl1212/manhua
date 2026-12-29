@@ -40,6 +40,7 @@ export default function StudioDesk({
   const [reference, setReference] = useState<string | null>(null)
   const [instruction, setInstruction] = useState('')
   const [stableSeed, setStableSeed] = useState(true)
+  const [drawCount, setDrawCount] = useState<1 | 2 | 4>(1)
   const [dragOverRef, setDragOverRef] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -211,18 +212,27 @@ export default function StudioDesk({
         setSavedSettings(saved.settings)
         setSettings(saved.settings)
       }
-      setBusy('提交生图…')
-      const job = await send<AiJob>('/api/ai/jobs', {
-        kind: 'panel',
-        chapterId: current.id,
-        revision: current.revision,
-        target: panel.id,
-        instruction,
-        reference,
-        stable: stableSeed,
-      })
-      remember(job)
-      setNotice('已加入本机队列，可继续编辑其他画格。')
+      setBusy(drawCount > 1 ? `排队 ${drawCount} 张…` : '提交生图…')
+      const queued: AiJob[] = []
+      for (let v = 1; v <= drawCount; v++) {
+        const job = await send<AiJob>('/api/ai/jobs', {
+          kind: 'panel',
+          chapterId: current.id,
+          revision: current.revision,
+          target: panel.id,
+          instruction,
+          reference,
+          stable: stableSeed,
+          ...(drawCount > 1 ? { variant: v } : {}),
+        })
+        remember(job)
+        queued.push(job)
+      }
+      setNotice(
+        queued.length > 1
+          ? `已连抽加入 ${queued.length} 张候选任务，可继续编辑其他画格。`
+          : '已加入本机队列，可继续编辑其他画格。',
+      )
     } catch (e) {
       setError(problem(e))
     } finally {
@@ -392,6 +402,7 @@ export default function StudioDesk({
           advOpen={advOpen}
           instruction={instruction}
           stableSeed={stableSeed}
+          drawCount={drawCount}
           dirty={dirty}
           busy={busy}
           onTab={setInspectorTab}
@@ -400,6 +411,7 @@ export default function StudioDesk({
           onPatchSpec={patchSpec}
           onInstruction={(updater) => setInstruction((cur) => updater(cur))}
           onStableSeed={setStableSeed}
+          onDrawCount={setDrawCount}
           onSaveSettings={() => void saveSettings()}
           onGenerate={() => void generatePanel()}
         />

@@ -123,6 +123,7 @@ export type JobRequest = {
   range?: number[]
   view?: PortraitView
   stable?: boolean
+  variant?: number
   instruction?: string
   reference?: string | null
 }
@@ -156,6 +157,7 @@ export type JobSnapshot = {
   original?: string | null
   view?: PortraitView
   stable?: boolean
+  variant?: number
   instruction?: string
   reference?: string | null
   recipe: string

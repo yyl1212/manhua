@@ -23,6 +23,8 @@ import { createWork, getChapter } from '../lib/comics'
 import { getSettings, saveSettings } from '../lib/ai/settings'
 import { snapshot } from '../lib/ai/visual'
 import { migrate, transaction } from '../lib/ai/db'
+import { queueJob } from '../lib/ai/jobs'
+import { workerStatus } from '../lib/ai/status'
 
 test('模型注册表包含 4B / 9B KV / Qwen 2.1 且默认值保持 4B', () => {
   assert.equal(defaultImageModel, 'flux4b')
@@ -217,4 +219,46 @@ test('settings 与 snapshot 正确持久化并隔离不同模型的候选摘要'
     [ch.id],
   )
   assert.equal(Object.hasOwn(rows[0].content, 'imageModel'), false)
+
+  // 5) variant 1..4 批量抽卡可同时入队不触发去重冲突，且保持 visual 摘要稳定可采纳
+  const panelId = reverted.chapter.panels[0].id
+  const jobIds = await transaction(async (tx) => {
+    const ids: string[] = []
+    for (const variant of [1, 2, 3, 4]) {
+      ids.push(
+        await queueJob(tx, reverted.chapter, {
+          kind: 'panel',
+          key: randomUUID(),
+          chapterId: ch.id,
+          revision: reverted.chapter.revision,
+          target: panelId,
+          instruction: '',
+          reference: null,
+          variant,
+        }),
+      )
+    }
+    return ids
+  })
+  assert.equal(new Set(jobIds).size, 4)
+  const { rows: queuedRows } = await db.query<{ visual: string; seed: string }>(
+    `SELECT snapshot->>'visual' AS visual, snapshot->'image'->>'seed' AS seed
+     FROM ai_jobs WHERE id = ANY($1::uuid[])`,
+    [jobIds],
+  )
+  assert.equal(new Set(queuedRows.map((r) => r.visual)).size, 1)
+
+  // 6) workerStatus 透传 available_models 按模型可用性
+  await db.query(
+    `UPDATE ai_worker
+     SET heartbeat_at=clock_timestamp(), cast_heartbeat_at=clock_timestamp(),
+         paused=false, available_models=$1::jsonb
+     WHERE singleton`,
+    [JSON.stringify({ flux4b: null, flux9b_kv: '缺少模型文件', qwen21: null })],
+  )
+  const st = await workerStatus()
+  assert.equal(st.online, true)
+  assert.equal(st.models?.flux4b, null)
+  assert.equal(st.models?.flux9b_kv, '缺少模型文件')
+  assert.equal(st.models?.qwen21, null)
 })

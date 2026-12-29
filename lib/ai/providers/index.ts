@@ -1,5 +1,6 @@
+import { imageModels, type ImageModelId } from '../models'
 import { AiFailure } from '../types'
-import { inspectDrawing } from './draw-things'
+import { inspectModel } from './draw-things'
 import { inspectLM } from './lm-studio'
 
 export { generateImage } from './draw-things'
@@ -14,7 +15,19 @@ async function reason(check: () => Promise<unknown>): Promise<string | null> {
   }
 }
 
-export async function inspectProviders() {
-  const [storyboard, image] = await Promise.all([reason(inspectLM), reason(inspectDrawing)])
-  return { storyboard, image }
+export async function inspectProviders(): Promise<{
+  storyboard: string | null
+  image: string | null
+  models?: Partial<Record<ImageModelId, string | null>>
+}> {
+  const modelIds = Object.keys(imageModels) as ImageModelId[]
+  const [storyboard, ...modelResults] = await Promise.all([
+    reason(inspectLM),
+    ...modelIds.map((id) => reason(() => inspectModel(id))),
+  ])
+  const models: Partial<Record<ImageModelId, string | null>> = {}
+  modelIds.forEach((id, i) => {
+    models[id] = modelResults[i]
+  })
+  return { storyboard, image: models.flux4b ?? null, models }
 }
